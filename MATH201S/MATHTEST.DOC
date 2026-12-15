@@ -1,0 +1,264 @@
+
+
+
+
+
+
+          +----------------------+
+        +-!                      !
+        ! !    MATHTEST 2.00     !
+        ! !                      !
+        ! !  By Kenneth Perrine  !
+        ! !                      !
+        ! +----------------------+
+        +----------------------+
+        
+        Copyright (C) 1991, BOCC Software
+        
+        
+        WELCOME
+        
+        Mathtest is a mathematics problem solving game for students or
+        anybody who wants to speed up their mental solving skills.  You
+        may choose to solve addition, subtraction, multiplication, or
+        division problems.  Combinations of the different types of math
+        problems may be chosen also.  You may choose four levels of
+        difficulty for the math problems, and nine different settings
+        for the elapsed time to solve each math problem.  The math
+        problems may be displayed in horizontal or vertical formats.
+        
+        If you answer a math problem correctly, you get to try to blast
+        the "TEST".  When you try to blast the "TEST" for the first
+        time, you control a rocket placed on the bottom of the screen. 
+        The "TEST" speeds across the top of the screen at a random
+        speed.  You must launch the rocket and try to make it hit the
+        "TEST".  Every time you hit the "TEST", you score a point.
+        
+        If your score equals ten points, you then get to try to blast
+        the "TEST" in a different way.  You control a blaster on a
+        hillside.  You try to blast the "TEST" which is wandering all
+        over the screen at different directions and speeds.
+        
+        This creates a "reward system".  It keeps the player interested
+        in the game.  When you blast the "TEST" ten times, you have
+        reached your goal.  The goal is a set number thast signals when
+        the game will be changed.  If your score reaches reaches the
+        value of the goal, the goal is increased by ten points and the
+        game becomes more difficult.  When your score reaches sixty
+        points, you will have won Mathtest.
+        
+        
+        SYSTEM REQUIREMENTS
+        
+        In order to use Mathtest, your computer must be equipped with
+        the following:
+        
+        - a CGA card or a graphics board with CGA emulation, such as EGA
+        or VGA
+        - 256K or greater system memory
+        - MS-DOS version 2.00 or greater
+        
+
+                                        1
+
+
+
+
+
+
+
+
+
+
+        
+        STARTING MATHTEST
+        
+        To start Mathtest, start your DOS disk and press <ENTER> twice. 
+        You should see the A> prompt.  Take out your DOS disk and insert
+        your Mathtest disk into drive A: (if your computer only has one
+        disk drive, then insert Mathtest into that disk drive).  Type in
+        at the DOS prompt:
+        A:        (press the <ENTER> key)
+        MATHTEST  (press the <ENTER> key)
+        
+        Mathtest should load.
+        
+        
+        DO THIS FIRST
+        
+        After you get Mathtest loaded, you will need to configure
+        Mathtest so that it will operate at the correct speed for your
+        system.  To do this, press the <CONTROL-A> key combination when
+        you see the Mathtest title screen or the Main Menu (unless it
+        has been done automatically after the BOCC Software screen was
+        displayed).  A window titled "Automatic Speed Selector" will
+        appear.  Simply press the <ENTER> key to start the configuration
+        process.  Do not press any key or activate any memory-resident
+        programs while Mathtest is configuring itself.  After the
+        configuration process is finished, Mathtest will save the
+        information to your disk, so you won't have to press <CONTROL-A>
+        again.
+        
+        If you run Mathtest on a different computer, make sure that you
+        press <CONTROL-A> when you see the Mathtest title screen or the
+        Main Menu.  Different computers operate at different speeds, so
+        it is important to do this.
+        
+        If for some reason the Automatic Speed Selector doesn't work,
+        you may want to manually adjust Mathtest's speed.  Do this by
+        pressing <CONTROL-P>.  A window with a selector bar will be
+        displayed.  Adjust the bar according to the figure below.
+                        +------------------------------+
+                        !                              !
+                        +------------------------------+
+                    Min.  !  !  !  !  !  !  !  !  !  !  Max.
+        Computer's        !  !  !  !  !  +--+--+--+--+-->
+        Speed --->  MHz   4  8  10 12 16    greater -->
+        
+        
+        GETTING MORE INFORMATION
+        
+        It is important to read the Information Screen before you start
+        playing Mathtest for the first time.  Do this by pressing the
+        <I> key when you see the Mathtest title screen or the Main Menu.
+        
+        If you get stuck, or you're just curious about what some
+        functions do, press the <F1> key while you are using Mathtest. 
+
+                                        2
+
+
+
+
+
+
+
+
+
+
+        The <F1> key will display help on what the current screen does
+        and how to use it.  If you press <F1> again while the help
+        screen is displayed, help on how to use the help screens will be
+        displayed.
+        
+        
+        COPYRIGHT NOTICE
+        
+        Mathtest version 2.00 is a Shareware product.  That means that
+        you are encouraged to freely make copies of Mathtest 2.00 and
+        pass them on to friends for their evaluation on a non-profit
+        basis.  Mathtest 2.00 must be distributed in its original
+        un-modified form.  Mathtest 2.00 may not be distributed on a
+        "disk fee" or "copying fee" or anything similar without written
+        permission from BOCC Software.  Mathtest 2.00 may not be sold,
+        distributed with or as part of another software package without
+        written permission from BOCC Software.
+        
+        Mathtest version 2.00 is distributed "as-is" and without any
+        express or implied warranties whatsoever.  BOCC Software shall
+        not be liable for indirect, special, or consequential damages
+        resulting from the use of this software.  In connection with
+        this software, BOCC Software grants no warranty of
+        merchantability or fitness for a particular purpose.
+        
+        
+        COPYING MATHTEST 2.00
+        
+        Mathtest version 2.00 is a Shareware product, and you are
+        encouraged to copy Mathtest and freely pass the copies on to
+        friends for their evaluation.  Here is how to make a copy of
+        Mathtest.
+        
+        1.  Start your DOS disk.  When the A> prompt appears, type in A:
+        and press     the <ENTER> key.  Then, type in DISKCOPY A: A: and
+        press the <ENTER>     key.
+        
+        2.  When the computer asks you to insert the SOURCE diskette,
+        take out the         disk in the disk drive and and replace it
+        with the original Mathtest     disk and press the <ENTER> key.
+        
+        3.  When the computer asks you to insert the TARGET diskette,
+        replace the     original Mathtest disk with a blank disk.  Press
+        <ENTER>.
+        
+        4.  Repeat step 2 and 3 if your computer tells you to insert the
+        SOURCE     disk again.  Otherwise, answer N to the "Copy
+        another?" question.
+        
+        5.  Make sure your new copy of Mathtest is in the disk drive,
+        and type in ERASE MATHTEST.CFG and press <ENTER>.  That will
+        make it so that Mathtest will re-configure itself automatically
+        when it is started up on another computer.
+        
+
+                                        3
+
+
+
+
+
+
+
+
+
+
+        
+        REGISTRATION
+        
+        If you make use of Mathtest, you are expected to pay a
+        registration fee of $20.00 to BOCC Software.  When you register,
+        you will receive a bound printed manual, a registered version of
+        Mathtest 2.00 that doesn't display the Shareware screens all of
+        the time, and notices for updates for Mathtest.
+        
+        Quantity discounts are available for schools or groups.  Also,
+        network licenses are available.  Please write to us for more
+        information.
+        
+        
+        OTHER BOCC SOFTWARE PROGRAMS
+        
+        BOCC Software has two other programs available for Shareware
+        distribution.  They are:
+        
+        PC-STROBELIGHT:  A CGA strobelight emulator.  Adjust the speeds
+        of the flashes of light.
+        
+        BOATWAR:  Sink the ships cruising along the horizon.
+        
+        If you would like a Shareware copy of both of these programs
+        (They come on one disk), send $4.00 to our address below.
+        
+        
+        Thank you for trying out Mathtest.  We hope you will enjoy it.
+        
+        
+        OUR ADDRESS
+        
+        Please send registration fees, comments, or questions to:
+        
+        BOCC Software
+        512 N. "K" St.
+        Tacoma, WA  98403
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                        4
+
+
+
+

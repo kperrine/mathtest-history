@@ -1,0 +1,207 @@
+**H1
+WELCOME
+Welcome to Mathtest. This is a mathematics game that allows you to practice addition, subtraction, multiplication, and division.
+If you press the <I> key for the information screen, you can see what this program does.
+
+HELP
+Just about anywhere in this program, you will be able to press the <F1> key for help.
+
+SPEEDKEYS
+SpeedKeys is a keyboard practice program for the number keys on the top of the keyboard.
+Pressing <S> will bring you to SpeedKeys. Pressing <F1> there will explain how it works.
+
+QUITTING
+Pressing the <ESC> key anywhere in Mathtest will close a window or quit the current activity.
+
+SYSTEM SPEED
+If this is the first time you started Mathtest, or the program runs too fast or too slow for your computer, press <CTRL-A>. A speed selection window will appear.
+**H2
+SPEEDKEYS
+SpeedKeys is a keyboard practice program for the number keys on the top of the keyboard. The object of SpeedKeys is to press the number on the keyboard that is flashing up on the screen.
+If you press a wrong number, time is added to your score. The lowest score is the best.
+**H3
+HELP ON HELP
+Pressing the <F1> key will bring up help on the screen that you are currently on.
+You can press <ESC> to exit help, and the <ENTER> key to go to the next help screen. Pressing <PG DN> or the Page Down key will also go to the next help screen.
+**H4
+THE INFORMATION SCREEN
+The text displayed on the screen explains what Mathtest does. There are three screens of text. It is advised to read these screens if you have not already done so.
+**H5
+MAIN MENU
+This screen allows you to select what kind of math problems you want. You select what you want by using the menu, which is the list of options.
+You can move the highlighter bar up and down by using the up and down arrow keys. To select your choice, press the <ENTER> key.
+
+THE SELECTIONS
+You can have addition problems, subtraction problems, multiplication problems, and division problems.
+You can also have both addition and subtraction, which are randomly mixed together. You can do the same with multiplication and division.
+Finally, you can select "Mixed Operations", which randomly mixes all four operations.
+**H6
+OPTION SCREEN 1
+There are two questions on this screen. The first question allows you to adjust the speed, and the second question allows you to have sound or not.
+**H7
+OPTION SCREEN 2
+This is the final option screen. This screen allows you to select the difficulty and types of problems that you want.
+You may select only one of the difficulty levels (1 through 4). Pressing the <5> or <6> keys toggles options 5 or 6 on or off. If there is an "X" in the box next to those options, they are on.
+Press the <ENTER> key when you are finished.
+
+OPTIONS 5 AND 6
+Option 5 allows you to use negative numbers. Negative numbers appear randomly.  Option 6 allows you to solve problems in vertical format. Division problems appear their alternate form.
+**H8
+GET READY...
+Get ready for the first math problem, coming up!
+**H9
+SOLVING PROBLEMS
+Type in the answer, and press <ENTER>. You will be told if the answer is correct or not. Press the backspace key to fix errors.
+
+VERTICAL PROBLEMS
+Answers are typed in differently on vertical addition and subtraction problems.
+You type in the "one's", or "unit's" digit first, then the "ten's" digit, and so on.  The cursor goes left, instead of right.
+Pressing the backspace key moves the cursor right, destroying the digit that it lands on.
+**H10
+BLASTING THE TEST
+The object of this game is to blast the "TEST" moving across the top of the screen. You control the rocket on the bottom of the screen.  When you press the space bar, the rocket will launch.
+If you let the "TEST" go by your rocket, you won't get a chance to try to blast it again, until you successfully answer another math problem.
+
+SCORING
+There are three numbers to remember.  Two of them are shown on the bottom of the screen.
+There is the score, which is the number of "TEST"s that you blasted.  The misses count shows you how many "TEST"s you missed.  There is also the goal (not shown on this screen).
+You try to make your score reach the value of the goal.
+**H11
+YOU BLASTED THE TEST
+You can see what your score, misses count, and goal are on this screen.
+**H12
+CONGRATULATIONS!
+You have reached your goal.
+**H13
+QUIT SCREEN
+There is a list of options on the screen. Type in the number shown to the left of the option that you want to select. If you press <ESC>, you will exit Mathtest.
+**H14
+BLASTING THE TEST WITH THE BLASTER
+The "TEST" moves around the screen. You must blast the "TEST" by using the up and down arrow keys to aim your blaster, and the space bar to fire.
+
+SHOTS
+You start out with the same number of shots as the amount of time left when you answered the math problem. The big number on the lower right hand corner of the screen tells you how many shots you have.
+
+TIME
+You only have a brief amount of time to blast the "TEST". Otherwise the "TEST" destroys your blaster.
+**H15
+THE INFORMATION SCREEN
+48
+Welcome to Mathtest. This is a game that
+57
+allows the user to practice their addition,
+66
+subtraction, multiplication, or division
+75
+problems.
+87
+The user can solve for very basic problems,
+96
+or complex problems. The time for solving
+105
+the problems can be adjusted from any of
+114
+nine delay settings, and the sound can be
+ 123
+turned off or on. Also, problems can be
+132
+shown in horizontal or vertical formats.
+141
+Negative numbers can be used.
+153
+This program is ideal for home or classroom
+162
+education use. It may also be used to build
+171
+up mental solving skills.
+48
+Mathtest is easy to use. If you ever get
+57
+lost, or you want more information on a
+66
+certain screen, press the F1 key. A help
+75
+window will appear on your screen. If you
+84
+want to exit the program, press <ESC>.
+96
+When you play Mathtest, a math problem will
+105
+appear on your screen. You must answer the
+114
+problem before the time runs out. If you
+123
+successfully answer the problem, you will
+132
+get to try to blast the 'TEST' going across
+141
+the screen. You control the rocket on the
+150
+bottom of the screen by pressing the space
+159
+bar to launch it. If you hit the 'TEST',
+168
+your score will go up.
+48
+If you end up getting ten points, you will
+57
+have reached your goal.
+69
+After you reach your goal, you will blast
+78
+the 'TEST' from a hillside using the blaster.
+87
+If you get 60 points, you've won Mathtest!
+100
+Mathtest 2.0 was made by Kenneth Perrine.
+109
+It was completed October 10, 1990.
+128
+Enjoy using this program.
+140
+If this program is running too fast or
+149
+too slow for your system, press <CTRL-A>
+158
+when you see the Mathtest title screen.
+167
+A speed selection window will pop up.
+
+%%SH
+15,2
+ ** M A T H T E S T ** 
+7,3
+Copyright (C) 1991, BOCC Software
+7,5
+Mathtest is a Shareware product. You are encouraged to freely
+7,6
+make copies of Mathtest and pass them on to friends for their
+7,7
+evaluation. If you make use of this software you are expected to
+7,8
+pay a registration fee of $20.00 to:
+15,12
+Make checks out to the author, Kenneth Perrine.
+7,13
+Your registration fee entitles you to use this software on a single
+7,14
+computer and to make as many copies of this software as you wish for
+7,15
+backup purposes. Please write to us for information on quantity
+7,16
+discounts and network licenses.
+15,17
+Upon reciept of your registration fee you will receive a printed
+15,18
+manual, a registered user's version of Mathtest that doesn't display
+15,19
+these messages, and notices and discounts for updates of Mathtest
+15,20
+and other BOCC Software products
+7,21
+We would really like to hear suggestions and comments from you.
+7,22
+Please send them to the address above. We are expecting to make
+7,23
+more features and games for Mathtest.
+
