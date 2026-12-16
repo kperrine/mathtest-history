@@ -6,7 +6,7 @@
 '**                                   **
 '**        By Kenneth Perrine         **
 '**                                   **
-'** Copyright (C) 1991, BOCC Software **
+'** Copyright (C) 1994, BOCC Software **
 '**                                   **
 '***************************************
 '
@@ -94,10 +94,10 @@ begin:
 	put(96,0),tl
 	call prnt(40,-1,"By Kenneth Perrine",0)
 	call prnt(49,-1,"and Thomas Stein",0)
-	call prnt(30,-1,"Version 2.01-R",0)
+	call prnt(30,-1,"Version 2.01-R, Rev. A",0)
 	call prnt(60,-1,"Press F1 anytime for help.",0)
 	call prnt(74,-1,"Registered User Version",0)
-	call prnt(144,-1,"Copyright (C) 1991, BOCC Software",0)
+	call prnt(144,-1,"Copyright (C) 1994, BOCC Software",0)
 	call prnt(154,-1,"All Rights Reserved.",0)
 	call prnt(176,10,"Press",0)
 	call prnt(176,-1,"I for The Information Screen, or",0)
@@ -146,6 +146,7 @@ begin:
 	color 0
 testexplode:
 	if x<22 then x=22
+	if y<20 then y=20
 	for i=1 to 6
 		if i=1 then put(x,y),vx,pset
 		if i=2 then put(x-2,y-2),vy,pset
@@ -1696,7 +1697,7 @@ preoops:
 preoopsl:
 	print:print "Press any key to return to system."
 	while inkey$="":wend
-	if rs=2 then ch$="2.01R-91,"+str$(eo)+"/"+chr$(erl)+"p":cls:goto replacement
+	if rs=2 then ch$="2.01R-94,"+str$(eo)+"/"+chr$(erl)+"p":cls:goto replacement
 	cls:end
 
 oops:
@@ -1776,7 +1777,7 @@ oops:
 	call prnt(-11,-13,"Please notify BOCC by",0)
 	call prnt(-12,-13,"sending the code below",0)
 	call prnt(-13,-13,"to our address. Thanks.",0)
-	ch$="2.01R-91,"+str$(eo)+"/"+str$(lo)
+	ch$="2.01R-94,"+str$(eo)+"/"+str$(lo)
 	call prnt(-14,-13,"CODE: "+ch$,0)
 	line(50,148)-(270,194),0,bf
 	line(50,148)-(270,194),2,b
@@ -1806,7 +1807,7 @@ replacement:
 	print "If you would like a working replacement for Mathtest, send the"
 	print "following:":print
 	print "  * Your address"
-	print "  * $3.00 for shipping and handling"
+	print "  * $2.00 for shipping and handling"
 	print "  * The code: ";ch$
 	print "  * The format of the disk you want (5 1/4";chr$(34);" or 3 1/2";_
 		chr$(34);")"
