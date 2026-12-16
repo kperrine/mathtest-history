@@ -1,0 +1,267 @@
+Mathtest 3.50 Help File
+**H1
+@ZWELCOME
+Welcome to Mathtest. This math game lets you practice addition, subtraction, multiplication, and division problems.
+
+After leaving this help screen, press <I> for more information about this program.
+
+@ZHELP
+You can get help for almost every screen in Mathtest.  If you need help or information, press the <F1> key while that screen is displayed.
+
+@ZSPEEDKEYS
+SpeedKeys lets you practice your speed with the number keys on your keyboard.
+
+After leaving this help screen, press <K> to go to Speedkeys. Then, press <F1> for more help.
+
+@ZQUITTING
+Press the <ESC> key to quit what you are doing. When the Quit Screen appears, press <ESC> to exit Mathtest.
+
+@ZDOCUMENTATION
+See the documentation file MATHTEST.TXT for information on functions and command-line options not covered in this help.
+
+@ZFEEDBACK
+If you have questions, comments, or ideas for Mathtest, please send an e-mail to the author at kenperrine@@yahoo.com.
+**H2
+@ZSPEEDKEYS
+SpeedKeys lets you practice your speed and accuracy with the number keys on your keyboard.
+
+When you start the game, type the key that matches the flashing number on the screen. After twenty numbers flash, you will see how fast you are. The lowest score is the best.
+
+Be sure <NUM LOCK> is ON if you use the numbers on the right side of the keyboard.
+**H3
+@ZHELP ON HELP
+Press the <F1> key to see help information on the screen that you currently see.
+
+You can press <ESC> to exit help, or the <ENTER> key to go to the next help screen, if one is present.  Pressing <PG DN> or the Page Down key will also go to the next help screen.
+**H4
+@ZTHE INFORMATION SCREEN
+The text displayed on the screen explains what Mathtest does.
+**H5
+@ZMAIN MENU
+This screen allows you to select what kind of math problems you want.
+
+You can move the menu bar up and down by using the up and down arrow keys. To select your choice, press the <ENTER> key.
+
+@ZTHE SELECTIONS
+You can play Mathtest with addition problems, subtraction problems, multiplication problems, and division problems.
+
+You can also add and subtract; the two kinds of problems will be mixed together. You can do the same with multiplication and division.
+
+Finally, you can select "All", which randomly mixes adding, subtracting, multiplying, and dividing.
+
+SpeedKeys lets you practice your speed with the number keys on your keyboard.  After leaving this help screen, you can select the Speedkeys option and then use the <F1> key to get more help.
+
+You can get information on Mathtest by selecting the Information option.
+**H6
+@ZCUSTOM OPTIONS SCREEN
+This screen allows you to make Mathtest display a specific kind of problem.  For example, Mathtest can be configured to display decimal and negative numbers in horizontal (flat) format.  This is not possible by using the normal menus.
+
+Use the up and down arrow keys to move the menu bar up and down. To change the second, third, fourth, or fifth options, move the menu bar and hit the <ENTER> key. If the option has a check-mark to the left of it, that option is turned on. More than one of these options may be turned on at any time.
+
+To change the last three options, move the menu bar to your option and hit the <ENTER> key. Another menu, called a submenu, will appear, giving you several choices.
+
+@ZTHE SELECTIONS
+@FBSolve Horizontal Problems:@FD When this option is selected, math problems are displayed horizontally (flat). Entry-boxes for carrying and borrowing (also called scratchwork boxes) do not appear in horizontal problems.
+
+@FBFind Parts of Problems:@FD When this option is selected, math problems appear in one of three ways, similar to these examples:
+    3 + 9 = @S0__
+    3 + @S0__@S1 = 12
+    @S0__@S1 + 9 = 12
+
+@FBUse Negative Numbers:@FD Select this option to allow both positive and negative numbers to appear in your math problems.
+
+@FBSolve with Decimals:@FD Numbers in math problems may have decimal points.
+
+@FBSkill Level:@FD This determines how large the numbers may be in the math problems. Use the Basic skill level for mostly single-digit problems, or more advanced skill levels for problems that require carrying or borrowing (also known as grouping).  The most advanced skill level involves solving with four- or five-digit numbers in problems.
+
+@FBSpeed:@FD This determines how much time is available for solving a problem. 'Fastest' stands for the least amount of time. The 'No Time Limit' option turns off the timer. The amount of time given to solve a math problem depends upon the complexity of the problem; speeds range from around 3 seconds at the Fastest setting with Basic problems to about a minute at the Most Time setting with Advanced problems.
+
+@FBSound:@FD Turns the sound on or off.
+
+To start Mathtest, move the menu bar to the top option and hit the <ENTER> key.
+**H7
+@ZSUBMENU
+Move the menu bar up and down with the arrow keys. When you select your option, hit the <ENTER> key. If you do not wish to change the current selection, press the <B> key to back out.
+
+For help on what the options in this submenu mean, exit the submenu by hitting <B> and press the <F1> key again.
+**H8
+@ZGET READY...
+Get ready for the first math problem, coming up!
+**H9
+@ZANSWERING THE MATH PROBLEM
+Type in the answer to the problem and hit the <ENTER> key. If you make a mistake, press the <BACKSPACE> key.
+
+If you want to make your answer negative or change it from negative to positive, use the minus <-> key. Use the period <.> key to add a decimal point if needed.
+
+If the math problem is vertical (stacked up) and you are solving an addition or subtraction problem or parts of a big multi-digit multiplication problems, be aware that the cursor can move from right to left. Solve the "ones" or "units" column first. Then, answer the "tens" digit.
+
+Also, for vertical problems, green boxes can be used for carrying, borrowing (grouping), or for completing long multiplication and division problems.  You can use the arrow keys to move to and from these boxes.  (<TAB>, slash </>, or <SPACE BAR> also let you move around).
+
+Your final answer always goes into the red box.
+**H10
+@ZBLASTING THE TEST
+The object of this game is to blast the "TEST" moving across the top of the screen. Press the <SPACE BAR> to launch the rocket.
+
+If you let the "TEST" pass the rocket, you won't get a chance to try to blast it again until you successfully answer more math problems.
+
+@ZSCORING
+There are three numbers to remember.  Two of them are shown on the bottom of the screen.
+
+The game score represents the number of games that you have won. The misses count shows how many of the games that you have lost.
+
+The third number is the goal, which is shown on the scoreboard screen.
+**H11
+@ZAFTER THE GAME
+You can see what your score and goal are on this screen.
+
+The game score represents the number of games that you have won. The misses count (if it appears) shows how many of the games you have lost.
+
+You might also see how many problems you have solved.
+
+As you reach your goal, the game will change.
+**H12
+@ZCONGRATULATIONS!
+
+You have reached your goal. Press the <ENTER> key to continue the game after exiting this help screen.
+**H13
+@ZQUIT SCREEN
+Move the menu bar with the arrow keys, and hit the <ENTER> key when your option is selected. If you press <ESC> when you see the options, you will exit Mathtest.
+
+Here is what each choice does.  Be aware that some of these choices may not be currently appearing.
+
+@FBRestart Mathtest:@FD Select this option to go back to the Mathtest title screen.
+
+@FBGo to the Main Menu:@FD This quits the current game and brings you back to the Main Menu, where you can choose new types of math problems.
+
+@FBRestart Game:@FD This quits the current game and starts a new one. Your score is set back to zero.
+
+@FBContinue Game:@FD If you pressed the <ESC> key to pause the game, or pressed the <ESC> key accidentally, then select this option to go back to your game.
+
+@FB<ESC> - Quit Mathtest:@FD This exits the Mathtest program completely.
+**H14
+@ZTHE HILLSIDE
+Try to hit the ball with the light-beam. Aim by pressing the up and down arrow keys, and send the beam by pressing the <SPACE BAR>.
+
+The big number on the lower right hand corner of the screen tells you how many tries you have.  Your number of tries depends upon how much time was left from when you answered the math problem.
+
+@ZTIME
+You only have a brief amount of time to hit the ball.
+
+@ZSCORING
+There are three numbers to remember.  Two of them are shown on the bottom of the screen.
+
+The score represents the number of games that you have won. The misses count shows how many of the games that you have lost.
+
+The third number is the goal, which is shown on the scoreboard screen. It will appear if you successfully win this game.
+**H15
+THE INFORMATION SCREEN
+50
+Welcome to Mathtest. This math game
+60
+lets you practice addition, subtraction,
+70
+multiplication, and division problems.
+80
+If you answer math problems correctly,
+90
+you will see one of three games (unless
+100
+you are playing in the practice mode).
+120
+Mathtest is intended for helping you
+130
+to improve your ability to solve math
+140
+problems quickly, and lets you practice
+150
+problems with negative numbers, decimal
+160
+points, carrying, and borrowing.
+48
+If you ever get lost, or you want more
+58
+information on a certain screen, press
+68
+the <F1> key. A help window will appear.
+78
+If you want to exit the program, press
+88
+the <ESC> key.
+108
+Mathtest is Freeware can be used freely
+118
+in school and at home.  If you have any
+128
+questions, comments, or ideas for
+138
+Mathtest, please e-mail the author at
+148
+kenperrine@@yahoo.com
+168
+Enjoy Mathtest 3.50!
+**H16
+Try to throw a ball at the box. Use the left and right arrow keys to aim, and press the <SPACE BAR> to throw a ball. Don't let the box hit the ground or leave the screen!
+
+@ZSCORING
+There are three numbers to remember. Two of them are shown on the bottom of the screen.
+
+The score represents the number of games that you have won. The misses count shows how many of the games that you have lost.
+
+The third number is the goal which is shown on the scoreboard screen. It will appear if you successfully win this game.
+**H17
+@ZWHAT IS THIS 'QUICK QUESTION'?
+Some types of math problems in Mathtest will not let you do carrying, borrowing, or anything else that uses green "scratchwork" boxes (extra places to type numbers). If you plan to use scratch-paper, a calculator, or your mind to do carrying or borrowing, then continue by pressing any key after you leave this help screen. Otherwise, press the <ESC> key to go back to the options screen and turn off the options which cause this 'Quick Question' to appear.  If this question doesn't appear again, then you should be able to use the scratchwork boxes.
+
+For addition and subtraction problems, you won't be able to use the green boxes for carrying and borrowing when 'Find Parts of Problems' or negative numbers are used.  For multiplication and division problems, you won't be able to use the scratchwork boxes when 'Find Parts of Problems', negative numbers, or decimal numbers are used. For all types of math problems, scratchwork boxes will never appear when the 'Solve Horizontal Problems' option is turned on. All of this only happens when the Skill Level is greater than Basic.
+**H18
+@ZDRILL OPTIONS
+These options are available for choosing how many math problems appear before a game comes on the screen, and how the game score affects the progress of the player.
+
+@FBDefault (depends upon problem type):@FD Use this option to make five problems appear before games when the problems being solved are at the Beginner or Basic level.  On Complex, Intermediate, and Advanced problem types, two problems must be solved before playing a game.
+
+@FBGame increases the score:@FD In this drill mode Mathtest 3.50 behaves like previous versions of Mathtest: games must be successfully won before the score increases. Only one math problem appears before a game is played. (Now, unless this option is selected, game scores play no role in the progress of a Mathtest player).
+
+@FBGame appears after every 'n' problems: @FDSets how many problems must always be answered before a game appears, regardless of problem type.
+
+@FBNo games appear at all (practice): @FDMathtest behaves as though practice mode is always switched on.
+**H19
+@ZGAME SWITCHER
+Instead of waiting for your score to reach the value of your goal to change the game, you can change the game with these options.
+**H20
+@ZPROBLEM TYPES
+Depending upon whether you choose to add, subtract, multiply, or divide, the options on this screen will be different.  Generally, the topmost choices will be more basic than the bottom choices.
+
+If you choose problem types with carrying, borrowing (also known as grouping), or long division or multiplication, you will be able to do carrying and borrowing on the screen while solving problems.
+
+Special problem types available may include some of the following:
+
+@FBSolving the Parts: @FDProblems appear in one of three ways, similar to these examples:
+    3 + 9 = @S0__
+    3 + @S0__@S1 = 12
+    @S0__@S1 + 9 = 12
+
+@FBNegatives: @FDBasic problems appear with some numbers negative.  Answers to these problems can also be negative.
+
+@FBDecimals: @FDComplex or Intermediate problems appear which have decimal points.
+
+@FBPractice a Table: @FDOn multiplication and division problems, a number can be held from 2 to 12 to practice a multiplication table.
+
+@FBCustom: @FDIf you want a really special type of problem, such as a combination between "Solving the Parts" and "Negatives", you may select this on the Custom screen.
+**H21
+@ZMATHTEST GAME OPTIONS
+This final options screen lets you choose some of the following (note that some of these might not be appearing):
+
+@FBStart MATHTEST: @FDThis starts the game.
+
+@FBPractice Run: @FDThis option starts the math problems, but no games appear while solving problems.  This is comparable to using flashcards.
+
+@FBSpeed: @FDThis determines how much time is available for solving a problem. 'Fastest' stands for the least amount of time. The 'No Time Limit' option turns off the timer. The amount of time given to solve a math problem depends upon the complexity of the problem; speeds range from around 3 seconds at the Fastest setting with Basic problems to about a minute at the Most Time setting with Advanced problems.
+
+@FBProblem Type: @FDTwo types of math problems may be available: Horizontal (flat) or Vertical (stacked up).
+
+@FBSound: @FDThis option is used to switch the sound on or off.
+
+@FBMultiplication Table: @FDA specific table may be selected for basic multiplication and division problems, ranging from 2 to 12.
+
+@FBOops - Go Back: @FDThis will display the previous screen.
+**H14
