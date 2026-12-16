@@ -1,17 +1,12 @@
 
-
-
-
-
-
-          +----------------------+
-        +-!                      !
-        ! !    MATHTEST 2.00     !
-        ! !                      !
-        ! !  By Kenneth Perrine  !
-        ! !                      !
-        ! +----------------------+
-        +----------------------+
+          +---------------------------------------+
+        +-!                                       !
+        ! !       M A T H T E S T   2 . 0 1       !
+        ! !                                       !
+        ! !  By Kenneth Perrine and Thomas Stein  !
+        ! !                                       !
+        ! +---------------------------------------+
+        +---------------------------------------+
         
         Copyright (C) 1991, BOCC Software
         
@@ -56,21 +51,11 @@
         - a CGA card or a graphics board with CGA emulation, such as EGA
         or VGA
         - 256K or greater system memory
-        - MS-DOS version 2.00 or greater
+        - MS-DOS version 2.01 or greater
         
 
                                         1
-
-
-
-
-
-
-
-
-
-
-        
+
         STARTING MATHTEST
         
         To start Mathtest, start your DOS disk and press <ENTER> twice. 
@@ -126,16 +111,7 @@
         functions do, press the <F1> key while you are using Mathtest. 
 
                                         2
-
-
-
-
-
-
-
-
-
-
+
         The <F1> key will display help on what the current screen does
         and how to use it.  If you press <F1> again while the help
         screen is displayed, help on how to use the help screens will be
@@ -144,17 +120,17 @@
         
         COPYRIGHT NOTICE
         
-        Mathtest version 2.00 is a Shareware product.  That means that
-        you are encouraged to freely make copies of Mathtest 2.00 and
+        Mathtest version 2.01 is a Shareware product.  That means that
+        you are encouraged to freely make copies of Mathtest 2.01 and
         pass them on to friends for their evaluation on a non-profit
-        basis.  Mathtest 2.00 must be distributed in its original
-        un-modified form.  Mathtest 2.00 may not be distributed on a
-        "disk fee" or "copying fee" or anything similar without written
-        permission from BOCC Software.  Mathtest 2.00 may not be sold,
-        distributed with or as part of another software package without
-        written permission from BOCC Software.
+        basis.  Mathtest 2.01 must be distributed in its original
+        un-modified form.  Mathtest 2.01 may be distributed by
+        Shareware distributors who charge no more than $8.00 for their
+        services.  Mathtest 2.01 may not be sold, distributed with or 
+        as part of another software package without written permission
+        from BOCC Software.
         
-        Mathtest version 2.00 is distributed "as-is" and without any
+        Mathtest version 2.01 is distributed "as-is" and without any
         express or implied warranties whatsoever.  BOCC Software shall
         not be liable for indirect, special, or consequential damages
         resulting from the use of this software.  In connection with
@@ -162,27 +138,27 @@
         merchantability or fitness for a particular purpose.
         
         
-        COPYING MATHTEST 2.00
+        COPYING MATHTEST 2.01
         
-        Mathtest version 2.00 is a Shareware product, and you are
+        Mathtest version 2.01 is a Shareware product, and you are
         encouraged to copy Mathtest and freely pass the copies on to
         friends for their evaluation.  Here is how to make a copy of
         Mathtest.
         
         1.  Start your DOS disk.  When the A> prompt appears, type in A:
-        and press     the <ENTER> key.  Then, type in DISKCOPY A: A: and
-        press the <ENTER>     key.
+        and press the <ENTER> key.  Then, type in DISKCOPY A: A: and
+        press the <ENTER> key.
         
         2.  When the computer asks you to insert the SOURCE diskette,
-        take out the         disk in the disk drive and and replace it
-        with the original Mathtest     disk and press the <ENTER> key.
+        take out the disk in the disk drive and and replace it
+        with the original Mathtest disk and press the <ENTER> key.
         
         3.  When the computer asks you to insert the TARGET diskette,
-        replace the     original Mathtest disk with a blank disk.  Press
+        replace the original Mathtest disk with a blank disk.  Press
         <ENTER>.
         
         4.  Repeat step 2 and 3 if your computer tells you to insert the
-        SOURCE     disk again.  Otherwise, answer N to the "Copy
+        SOURCE disk again.  Otherwise, answer N to the "Copy
         another?" question.
         
         5.  Make sure your new copy of Mathtest is in the disk drive,
@@ -192,23 +168,14 @@
         
 
                                         3
-
-
-
-
-
-
-
-
-
-
+
         
         REGISTRATION
         
         If you make use of Mathtest, you are expected to pay a
         registration fee of $20.00 to BOCC Software.  When you register,
         you will receive a bound printed manual, a registered version of
-        Mathtest 2.00 that doesn't display the Shareware screens all of
+        Mathtest 2.01 that doesn't display the Shareware screens all of
         the time, and notices for updates for Mathtest.
         
         Quantity discounts are available for schools or groups.  Also,
@@ -258,7 +225,5 @@
 
 
                                         4
-
-
-
-
+
+
