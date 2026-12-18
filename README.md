@@ -5,12 +5,41 @@ Kenneth Perrine
 
 This repo contains the source codes for historic versions of Mathtest, an educational math game written by Kenneth A. Perrine that he started writing in middle school.
 
-Website for current version: [http://mathtest.academiken.com/](http://mathtest.academiken.com/)
+Website for current version (insecure, straight-text): [http://mathtest.academiken.com/](http://mathtest.academiken.com/)
 
-## ["Version 0"](https://github.com/kperrine/mathtest-history/tree/main/MATH0)
+More history and technical notes: [http://mathtest.academiken.com/mathhist.html](http://mathtest.academiken.com/mathhist.html)
 
-The very first of it! Basic drill for solving multiplication problems interspersed with a simple game. Run this in GW-BASIC.
+## Testing the Waters
 
-## [Version 1](https://github.com/kperrine/mathtest-history/tree/main/MATH1)
+The very first of it!
 
-Beefed up as a cohesive game, with looks inspired by 
+### ["Version 0"](https://github.com/kperrine/mathtest-history/tree/main/MATH0)
+
+Basic drill for solving multiplication problems interspersed with a simple game. Run this in GW-BASIC.
+
+### [Version 1](https://github.com/kperrine/mathtest-history/tree/main/MATH1)
+
+Beefed up as a cohesive app, with appearance inspired by Davidson *Math Blaster!* [(the 1983 version!)](https://www.mobygames.com/game/1899/math-blaster/). Compiles with QuickBASIC 2.0.
+
+## Gone to Market
+
+Now being distributed as Shareware, offering full functionality, but offering a user manual and an "ad-free" experience in echange for a registration fee.
+
+### [Version 2.01 Shareware](https://github.com/kperrine/mathtest-history/tree/main/MATH201S)
+
+Released under the business name, "BOCC Software". Compiles with QuickBASIC 2.0
+
+### [Version 2.01 Registered](https://github.com/kperrine/mathtest-history/tree/main/MATH201R)
+
+Compiles with QuickBASIC 2.0
+
+## Getting More Colorful
+
+### [Version 3.0 Shareware](https://github.com/kperrine/mathtest-history/tree/main/MATH30S)
+
+
+### [Version 3.0 Registered](https://github.com/kperrine/mathtest-history/tree/main/MATH30R)
+
+## Leaving a Legacy
+
+
