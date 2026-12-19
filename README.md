@@ -15,31 +15,36 @@ The very first of it!
 
 ### ["Version 0"](https://github.com/kperrine/mathtest-history/tree/main/MATH0)
 
-Basic drill for solving multiplication problems interspersed with a simple game. Run this in GW-BASIC.
+Basic drill for solving multiplication problems interspersed with a simple game in 4-color CGA. Run this in GW-BASIC.
 
 ### [Version 1](https://github.com/kperrine/mathtest-history/tree/main/MATH1)
 
-Beefed up as a cohesive app, with appearance inspired by Davidson *Math Blaster!* [(the 1983 version!)](https://www.mobygames.com/game/1899/math-blaster/). Compiles with QuickBASIC 2.0.
+Beefed up as a cohesive app, with appearance inspired by Davidson *Math Blaster!* [(the 1983 version!)](https://www.mobygames.com/game/1899/math-blaster/). Runs and compiles with QuickBASIC 2.0.
 
 ## Gone to Market
 
-Now being distributed as Shareware, offering full functionality, but offering a user manual and an "ad-free" experience in echange for a registration fee.
+Now being distributed as Shareware, offering full functionality, but offering a printed user manual and an "ad-free" experience in echange for a registration fee.
 
-### [Version 2.01 Shareware](https://github.com/kperrine/mathtest-history/tree/main/MATH201S)
+### [Version 2.01 Shareware](https://github.com/kperrine/mathtest-history/tree/main/MATH201S) and [Version 2.01 Registered](https://github.com/kperrine/mathtest-history/tree/main/MATH201R)
 
-Released under the business name, "BOCC Software". Compiles with QuickBASIC 2.0
+Released under the business name, "BOCC Software". Runs and compiles with QuickBASIC 2.0.
 
-### [Version 2.01 Registered](https://github.com/kperrine/mathtest-history/tree/main/MATH201R)
-
-Compiles with QuickBASIC 2.0
+(As for the proprietary message at the top of the source code, consider in 1991, with me entering into high school, that I want to be secret-careful about source code as I snail-mail floppy disks to my friend Tom.)
 
 ## Getting More Colorful
 
-### [Version 3.0 Shareware](https://github.com/kperrine/mathtest-history/tree/main/MATH30S)
+Continuing the Shareware trend, but now supporting 16-color EGA graphics!
 
+### [Version 3.0 Shareware](https://github.com/kperrine/mathtest-history/tree/main/MATH30S) and [Version 3.0 Registered](https://github.com/kperrine/mathtest-history/tree/main/MATH30R)
 
-### [Version 3.0 Registered](https://github.com/kperrine/mathtest-history/tree/main/MATH30R)
+In addition to running in EGA, this one also brought about the ability to run on fast PCs. I was learning how to create C and assembly language routines. I also wrote in the ability to do carrying, borrowing, long multiplication, and long division, plus new games. Runs and compiles with QuickBASIC 4.5; requires loading the .QLB QuickLibrary.
 
 ## Leaving a Legacy
 
+### [Version 3.5 Freeware](https://github.com/kperrine/mathtest-history/tree/main/MATH35)
 
+Just out of university and with the marketing "heydey" past (all ~$800 of it) I decided to no longer be trying to sell, also simplifying on-screen text. Again, QuickBASIC 4.5.
+
+### [Version 3.6 Freeware](https://github.com/kperrine/mathtest-history/tree/main/MATH36)
+
+For the new millenium, a "final" version to keep the essence of Mathtest good for as long as one could run 16-bit DOS programs on PCs... which wasn't very long without help from DOSBox. This also introduced bigger numbers in math problems and the ability to review missed math problems.
