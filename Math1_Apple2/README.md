@@ -78,7 +78,10 @@ they don't depend on how fast the BASIC around them runs. The IBM's
 `FOR D = 1 TO N` delays are taken as about a millisecond a count. The
 answer timer gives 1 second a count when fast and 2 seconds when slow (`F1`
 and `F2`, line 9016). On the title the missile sits on the pad for about 10
-seconds, flashing every quarter second, then rises 4 pixels a frame.
+seconds, flashing every quarter second, then rises 4 pixels a frame. In the
+game the fired missile climbs `MS` pixels a frame (5, line 9020) so it
+keeps pace with the title's launch, since each game frame also draws the
+target; the demo works out where to fire from `MS` so it still hits.
 
 ## Machine-language routines
 
