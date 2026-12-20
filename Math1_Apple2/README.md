@@ -73,11 +73,12 @@ nested borders 2 pixels apart can't fit that, the outer orange box keeps
 only its top and bottom lines. On the goal screen the color-cycling border
 shares bytes with the green one, so the green border changes color with it.
 
-The title's launch flashes every quarter second for 3 seconds, then rises
-4 pixels a frame. `WT` (line 9010) sets how many key checks make a quarter
-second. The other `FOR D = 1 TO ...` delays and the answer timer keep the
-IBM counts for now; they will need tuning once the game runs at real
-speed.
+Delays and timers use `CALL 4614` (below), which counts machine cycles, so
+they don't depend on how fast the BASIC around them runs. The IBM's
+`FOR D = 1 TO N` delays are taken as about a millisecond a count. The
+answer timer gives 1 second a count when fast and 2 seconds when slow (`F1`
+and `F2`, line 9016). On the title the missile sits on the pad for about 10
+seconds, flashing every quarter second, then rises 4 pixels a frame.
 
 ## Machine-language routines
 
@@ -92,6 +93,7 @@ All are in `MATHLIB`, loaded at `$0C00`. They read their arguments after
 | `CALL 4096,X1,Y1,X2,Y2,C` | Fill a rectangle, corners included, in `HCOLOR` `C` (0-7) |
 | `CALL 4608,N,C` | Sound `C` half-waves of `5.02*N+36` cycles each: frequency `510250/(5.02*N+36)` Hz |
 | `CALL 4611,N,C` | Rest for as long as `CALL 4608,N,C` would sound |
+| `CALL 4614,T` | Wait `T` hundredths of a second, or until a key is pressed (the key is left to read). `PEEK(4617) + 256 * PEEK(4618)` is the time left |
 | `XDRAW 1 AT X,Y` | The TEST target, after `POKE 232,0: POKE 233,19` (shape table at `$1300`) |
 
 Text and fills go to the page that `HPLOT` and `XDRAW` draw on, and draw
@@ -116,7 +118,7 @@ about 9 ms; a full-screen fill about 0.6 s.
 | `$0801-` | `HELLO` (or `HRCGTEST`) |
 | `$0C00-$0FE2` | Character generator, row tables and font |
 | `$1000-$119A` | Fill |
-| `$1200-$126B` | Tone |
+| `$1200-$12A9` | Tone and wait |
 | `$1300-$136F` | Shape table |
 | `$2000-$3FFF` | Hi-res page 1 |
 | `$4000-$5FFF` | Hi-res page 2 |
