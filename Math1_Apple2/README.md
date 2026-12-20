@@ -57,7 +57,7 @@ included. In an emulator, either:
 | `PUT ... ,BM` (the missile) | Fills in orange and green, as `PSET` and `PRESET` drew it; in the game it flickers between them on the pad and in flight, over an orange trail |
 | `GET`/`PUT` of the logo and titles | Redrawn with `HPLOT` and the character generator |
 | `CLS` | `GOSUB 20` shows and clears page 1; screens are drawn while you watch, as on the IBM |
-| Target and missile animation | Page flipping: the game and demo draw each frame on the hidden page, then show it (`GOSUB 90`) |
+| Target animation | Page flipping: each time the target moves, the game and demo erase and draw it on the hidden page, then show that page |
 | `INKEY$` | `GOSUB 30` (keyboard at -16384, uppercased) |
 | `SOUND F,D` / `PLAY` | `CALL 4608,N,C`; the `PLAY` strings are parsed at start-up |
 | `SOUND 0,...` (clicks) | `PEEK(-16336)` |
@@ -77,19 +77,23 @@ Where green and orange areas touch side by side, the TV signal blends the
 two colors into a thin yellow or dark olive line. No choice of bytes
 avoids it; only a black gap between the colors would.
 
-The game and demo use both hi-res pages. Each page keeps the target where it
-last drew it (`TX()`); a frame moves that page's target to the current spot,
-draws the missile and then shows the page. The missile's color swaps each
-frame, so one page always gets orange and the other green; while flying, a
-green frame also repaints the stretch of trail below it in orange.
+The game and demo use both hi-res pages, flipping once per target step as
+the IBM moved the target once every three missile frames. On each step the
+hidden page erases its own old copy of the target (`TX()` keeps where each
+page has it) and draws the new one, catches its missile trail up, and is
+shown; the other two missile frames go straight onto the shown page, since
+solid fills don't flicker. That keeps it to two `XDRAW`s a step, as before.
+The missile flashes green and orange each frame; in flight each orange
+frame reaches down far enough to cover the green one before it, so the
+trail stays orange. The title's launch does the same.
 
 Delays and timers use `CALL 4614` (below), which counts machine cycles, so
 they don't depend on how fast the BASIC around them runs. The IBM's
 `FOR D = 1 TO N` delays are taken as about a millisecond a count. The
 answer timer gives 1 second a count when fast and 2 seconds when slow (`F1`
 and `F2`, line 9016). On the title the missile sits on the pad for about 10
-seconds, flashing every quarter second, then rises 4 pixels a frame. In the
-game the fired missile climbs `MS` pixels a frame (5, line 9020) so it
+seconds, flashing every quarter second, then rises 4 pixels a frame,
+still flashing. In the game the fired missile climbs `MS` pixels a frame (5, line 9020) so it
 keeps pace with the title's launch, since each game frame also draws the
 target; the demo works out where to fire from `MS` so it still hits.
 
