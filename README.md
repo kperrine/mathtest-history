@@ -9,13 +9,15 @@ Website for current version (insecure, straight-text): [http://mathtest.academik
 
 More history and technical notes: [http://mathtest.academiken.com/mathhist.html](http://mathtest.academiken.com/mathhist.html)
 
+Contact: Kenneth Perrine, info@academiken.com. (The postal addresses, e-mail addresses and registration instructions inside these historic files are out of date and no longer in use; please don't send anything to them.)
+
 ## Testing the Waters
 
 The very first of it!
 
 ### ["Version 0"](https://github.com/kperrine/mathtest-history/tree/main/MATH0)
 
-Basic drill for solving multiplication problems interspersed with a simple game in 4-color CGA. Run this in GW-BASIC.
+Basic drill for solving multiplication problems interspersed with a simple game in 4-color CGA. Run this in GW-BASIC (version 3.20 from 1986 is known to work). GW-BASIC is Microsoft's and is not included here: copy your own `GWBASIC.EXE` into the `MATH0` folder and run `GO.BAT`.
 
 ### [Version 1](https://github.com/kperrine/mathtest-history/tree/main/MATH1)
 
@@ -23,7 +25,7 @@ Beefed up as a cohesive app, with appearance inspired by [Davidson *Math Blaster
 
 ## Gone to Market
 
-Now being distributed as Shareware, but offering a printed user manual and an "ad-free" experience in echange for a registration fee.
+Now being distributed as Shareware, but offering a printed user manual and an "ad-free" experience in exchange for a registration fee.
 
 ### [Version 2.01 Shareware](https://github.com/kperrine/mathtest-history/tree/main/MATH201S) and [Version 2.01 Registered](https://github.com/kperrine/mathtest-history/tree/main/MATH201R)
 
@@ -43,11 +45,11 @@ In addition to running in EGA, this one also brought about the ability to run on
 
 ### [Version 3.5 Freeware](https://github.com/kperrine/mathtest-history/tree/main/MATH35)
 
-Just out of university and with the marketing "heydey" past (all ~$800 of it) I decided to no longer be trying to sell, also simplifying on-screen text. Again, QuickBASIC 4.5.
+Just out of university and with the marketing "heyday" past (all ~$800 of it) I decided to no longer be trying to sell, also simplifying on-screen text. Again, QuickBASIC 4.5.
 
 ### [Version 3.6 Freeware](https://github.com/kperrine/mathtest-history/tree/main/MATH36)
 
-For the new millenium, a "final" version to keep the essence of Mathtest good for as long as one could run 16-bit DOS programs on PCs... which wasn't very long without help from DOSBox. This also introduced a larger number font in math problems and the ability to review missed problems.
+For the new millennium, a "final" version to keep the essence of Mathtest good for as long as one could run 16-bit DOS programs on PCs... which wasn't very long without help from DOSBox. This also introduced a larger number font in math problems and the ability to review missed problems.
 
 ## Touching a New Domain
 
@@ -55,4 +57,4 @@ There's still a need for free software like this. And, I still haven't seen a ma
 
 ### Version 3.7
 
-Meant to curate the '90s Mathtest experience for the widest set of platforms today. I discovered from a recent experience a viable end-to-end solution for hosting a DOS game in a web browser with [js-dos](https://js-dos.com/overview.html). Mathtest has enough interactions that it had been high time to finally add mouse support to it, to faciliate interactivity made by touches on a touch interface. This plus simplifications in the user interface shall allow this middle-school inspired code to remain the true core of the game as it is run today.
+Meant to curate the '90s Mathtest experience for the widest set of platforms today. I discovered from a recent experience a viable end-to-end solution for hosting a DOS game in a web browser with [js-dos](https://js-dos.com/overview.html). Mathtest has enough interactions that it had been high time to finally add mouse support to it, to facilitate interactivity made by touches on a touch interface. This plus simplifications in the user interface shall allow this middle-school inspired code to remain the true core of the game as it is run today.
