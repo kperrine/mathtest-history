@@ -54,9 +54,10 @@ included. In an emulator, either:
 | `LINE ... ,BF` | `CALL 4096,X1,Y1,X2,Y2,C` |
 | `LINE ... ,B` | `GOSUB 45`: `HPLOT` box with 2-pixel sides so colors show |
 | `PUT ... ,T,XOR` (the target) | `XDRAW 1 AT X,Y` |
-| `PUT ... ,BM` (the missile) | Fills in orange and green, as `PSET` and `PRESET` drew it |
+| `PUT ... ,BM` (the missile) | Fills in orange and green, as `PSET` and `PRESET` drew it; in the game it flickers between them on the pad and in flight, over an orange trail |
 | `GET`/`PUT` of the logo and titles | Redrawn with `HPLOT` and the character generator |
-| `CLS` | `GOSUB 20` clears page 1; screens are drawn while you watch, as on the IBM. Page 2 stays free for flipping where it helps later |
+| `CLS` | `GOSUB 20` shows and clears page 1; screens are drawn while you watch, as on the IBM |
+| Target and missile animation | Page flipping: the game and demo draw each frame on the hidden page, then show it (`GOSUB 90`) |
 | `INKEY$` | `GOSUB 30` (keyboard at -16384, uppercased) |
 | `SOUND F,D` / `PLAY` | `CALL 4608,N,C`; the `PLAY` strings are parsed at start-up |
 | `SOUND 0,...` (clicks) | `PEEK(-16336)` |
@@ -72,6 +73,15 @@ byte boundaries (x = 7*n to 7*n+6) wherever green and orange meet; where
 nested borders 2 pixels apart can't fit that, the outer orange box keeps
 only its top and bottom lines. On the goal screen the color-cycling border
 shares bytes with the green one, so the green border changes color with it.
+Where green and orange areas touch side by side, the TV signal blends the
+two colors into a thin yellow or dark olive line. No choice of bytes
+avoids it; only a black gap between the colors would.
+
+The game and demo use both hi-res pages. Each page keeps the target where it
+last drew it (`TX()`); a frame moves that page's target to the current spot,
+draws the missile and then shows the page. The missile's color swaps each
+frame, so one page always gets orange and the other green; while flying, a
+green frame also repaints the stretch of trail below it in orange.
 
 Delays and timers use `CALL 4614` (below), which counts machine cycles, so
 they don't depend on how fast the BASIC around them runs. The IBM's
