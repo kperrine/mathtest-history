@@ -56,7 +56,7 @@ included. In an emulator, either:
 | `PUT ... ,T,XOR` (the target) | `XDRAW 1 AT X,Y` |
 | `PUT ... ,BM` (the missile) | Fills in orange and green, as `PSET` and `PRESET` drew it |
 | `GET`/`PUT` of the logo and titles | Redrawn with `HPLOT` and the character generator |
-| `CLS` | `GOSUB 20` starts a new screen on the hidden page; `GOSUB 25` shows it |
+| `CLS` | `GOSUB 20` clears page 1; screens are drawn while you watch, as on the IBM. Page 2 stays free for flipping where it helps later |
 | `INKEY$` | `GOSUB 30` (keyboard at -16384, uppercased) |
 | `SOUND F,D` / `PLAY` | `CALL 4608,N,C`; the `PLAY` strings are parsed at start-up |
 | `SOUND 0,...` (clicks) | `PEEK(-16336)` |
