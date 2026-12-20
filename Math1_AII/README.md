@@ -63,9 +63,21 @@ included. In an emulator, either:
 | `RANDOMIZE TIMER` | Seeded from how long the sound question waits |
 | `STR$` leading space | Added back where the layout needs it |
 | `CIRCLE`, background color flashes | Left out |
+| Nested green and red boxes | Kept on separate screen bytes (see below) |
+| "Press ESC" prompts | Left out for room; ESC still works everywhere |
 
-All the `FOR D = 1 TO ...` delays and the answer timer keep the IBM counts
-for now. They will need tuning once the game runs at real speed.
+Each screen byte holds 7 pixels and one palette bit, and green and orange
+sit on different palettes, so a byte can't show both. Box edges are kept on
+byte boundaries (x = 7*n to 7*n+6) wherever green and orange meet; where
+nested borders 2 pixels apart can't fit that, the outer orange box keeps
+only its top and bottom lines. On the goal screen the color-cycling border
+shares bytes with the green one, so the green border changes color with it.
+
+The title's launch flashes every quarter second for 3 seconds, then rises
+4 pixels a frame. `WT` (line 9010) sets how many key checks make a quarter
+second. The other `FOR D = 1 TO ...` delays and the answer timer keep the
+IBM counts for now; they will need tuning once the game runs at real
+speed.
 
 ## Machine-language routines
 
