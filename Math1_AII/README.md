@@ -1,20 +1,26 @@
 # Mathtest 1 for the Apple II (work in progress)
 
-A port of [Version 1](../MATH1) to the Apple II. So far this holds the
-hi-res character generator (HRCG) that draws the original Mathtest font, and
-a test program for it. The game itself is not ported yet.
+A port of [Version 1](../MATH1) to the Apple II. The whole game is ported
+to Applesoft: title screen, options, multiplication and division problems,
+blasting the TEST, the demonstration and the quit screens. It still needs
+playing and tuning in an emulator.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `hrcg.s` | 6502 source for the character generator (179 bytes of code, plus row tables and font) |
-| `hello.bas` | Applesoft test program: draws the character set on both pages and flips between them |
+| `mathtest.bas` | The game, in Applesoft. Line numbers follow `../MATH1/MATH.BAS` where they can |
+| `hello.bas` | Loader: loads `MATHLIB`, then runs `MATHTEST` above both hi-res pages |
+| `hrcg.s` | Hi-res character generator: draws text in the Mathtest font |
+| `fill.s` | Filled rectangles in any hi-res color (for `LINE ... BF` and the missile) |
+| `tone.s` | Speaker tones and rests (for `SOUND` and `PLAY`) |
+| `hrcgtest.bas` | Character generator test: the character set on both pages |
 | `tools/build.py` | Builds everything into `Math1_AII.dsk` |
-| `tools/asm6502.py` | Small 6502 assembler used by the build |
-| `tools/applesoft.py` | Applesoft BASIC tokenizer |
+| `tools/asm6502.py` | Small 6502 assembler |
+| `tools/applesoft.py` | Applesoft tokenizer |
 | `tools/dos33.py` | DOS 3.3 disk image writer |
-| `Math1_AII.dsk` | The built 140K DOS 3.3 disk: `HELLO` and `HRCG` |
+| `tools/shapes.py` | Shape table maker (the TEST target for `XDRAW`) |
+| `Math1_AII.dsk` | The built disk: `HELLO`, `MATHTEST`, `MATHLIB`, `HRCGTEST` |
 
 The build needs only Python 3:
 
@@ -22,6 +28,8 @@ The build needs only Python 3:
 
 The font comes straight from `../MATH1/SMCHARST.DAT`. Apple hi-res bytes hold
 7 pixels, so the 8th pixel column is dropped; only `$ % / \ _ m w` used it.
+The `XDRAW` target is made from the same font. The disk copy of `MATHTEST`
+leaves out the text of `REM` comments to save memory; `mathtest.bas` keeps it.
 
 ## Running it
 
@@ -35,24 +43,47 @@ included. In an emulator, either:
 
       python3 tools/build.py --boot path/to/dos33-master.dsk
 
-## Using HRCG from Applesoft
+## How the port maps the IBM version
 
-    PRINT CHR$(4);"BLOAD HRCG"
-    CALL 3075,R,C,S$
+| IBM (GW-BASIC, CGA 320x200) | Apple II (Applesoft, hi-res 280x192) |
+|---|---|
+| X coordinates | Scaled by 7/8, so the 8-pixel text grid lands on the 7-pixel one |
+| Text rows 1-25 | Rows 1-24; bottom-row prompts move up a row where borders need it |
+| Colors 1, 2, 3 (green, red, brown) | `HCOLOR` 1, 5, 3 (green, orange, white) |
+| Font from `SMCHARST.DAT`, `GOSUB 9000` | `CALL 3075,R,C,S$` |
+| `LINE ... ,BF` | `CALL 4096,X1,Y1,X2,Y2,C` |
+| `LINE ... ,B` | `GOSUB 45`: `HPLOT` box with 2-pixel sides so colors show |
+| `PUT ... ,T,XOR` (the target) | `XDRAW 1 AT X,Y` |
+| `PUT ... ,BM` (the missile) | Fills in orange and green, as `PSET` and `PRESET` drew it |
+| `GET`/`PUT` of the logo and titles | Redrawn with `HPLOT` and the character generator |
+| `CLS` | `GOSUB 20` starts a new screen on the hidden page; `GOSUB 25` shows it |
+| `INKEY$` | `GOSUB 30` (keyboard at -16384, uppercased) |
+| `SOUND F,D` / `PLAY` | `CALL 4608,N,C`; the `PLAY` strings are parsed at start-up |
+| `SOUND 0,...` (clicks) | `PEEK(-16336)` |
+| `RANDOMIZE TIMER` | Seeded from how long the sound question waits |
+| `STR$` leading space | Added back where the layout needs it |
+| `CIRCLE`, background color flashes | Left out |
 
-draws any string expression at row `R` (1-24), column `C` (1-40), counting
-like `VTAB`/`HTAB` and the IBM version's `R`/`C`. Text wraps from column 40
-to the next row. If the starting row or column is out of range, nothing is
-drawn. Each character overwrites its whole 7x8 cell, like `PUT ... PSET` in
-the IBM version, so spaces black out whatever was underneath.
+All the `FOR D = 1 TO ...` delays and the answer timer keep the IBM counts
+for now. They will need tuning once the game runs at real speed.
 
-`CALL` leaves Applesoft's text pointer just after its address, so the
-routine reads `,R,C,S$` itself using the same ROM routines Applesoft uses
-(`CHKCOM`, `GETBYT`, `FRMEVL`, `FRESTR`). `FRESTR` hands back the string's
-length and address, which is how the routine finds the characters, whether
-`S$` is a variable, a literal or something like `"Score:" + STR$(SC)`.
+## Machine-language routines
 
-Text goes to the page that `HPLOT` and `XDRAW` draw on:
+All are in `MATHLIB`, loaded at `$0C00`. They read their arguments after
+`CALL` with the Applesoft ROM's own parser (`CHKCOM`, `FRMNUM`, `GETADR`,
+`GETBYT`, `FRMEVL`, `FRESTR`), so any expressions work as arguments.
+
+| Call | Does |
+|---|---|
+| `CALL 3075,R,C,S$` | Draw string `S$` at row `R` (1-24), column `C` (1-40). Each character overwrites its cell, so spaces black out what is under them. Wraps at column 40; nothing is drawn if `R` or `C` is out of range |
+| `CALL 3072` | Draw one character: `POKE 6,code: POKE 7,col 0-39: POKE 8,row 0-23` first |
+| `CALL 4096,X1,Y1,X2,Y2,C` | Fill a rectangle, corners included, in `HCOLOR` `C` (0-7) |
+| `CALL 4608,N,C` | Sound `C` half-waves of `5.02*N+36` cycles each: frequency `510250/(5.02*N+36)` Hz |
+| `CALL 4611,N,C` | Rest for as long as `CALL 4608,N,C` would sound |
+| `XDRAW 1 AT X,Y` | The TEST target, after `POKE 232,0: POKE 233,19` (shape table at `$1300`) |
+
+Text and fills go to the page that `HPLOT` and `XDRAW` draw on, and draw
+nothing if location 230 doesn't hold a hi-res page:
 
 | To | Use |
 |---|---|
@@ -60,27 +91,27 @@ Text goes to the page that `HPLOT` and `XDRAW` draw on:
 | Show page 1 / page 2 | `POKE -16300,0` / `POKE -16299,0` |
 | Full screen, no text window | `POKE -16302,0` |
 
-For a single character there is also `POKE 6,code: POKE 7,col: POKE 8,row:
-CALL 3072`, with column 0-39 and row 0-23. HRCG uses zero page `$06-$09`,
-`$FA-$FD` and Applesoft's `$5E-$5F` temporary pointer.
+The routines use zero page `$06-$09` and `$FA-$FD`, which Applesoft and DOS
+leave free, and Applesoft's `$5E-$5F` temporary pointer.
 
-The string call spends about 380 cycles (0.4 ms) per character, so a full
-line takes around 15 ms.
+Rough speeds: text about 380 cycles (0.4 ms) a character; the missile fill
+about 9 ms; a full-screen fill about 0.6 s.
 
 ## Memory map
 
-The game will use both hi-res pages, so it loads above them:
-
 | Address | Use |
 |---|---|
-| `$0801-` | Loader (the test program runs here for now) |
-| `$0C00-$0FE2` | HRCG code, row tables and font |
-| `$0FE3-$1FFF` | Free: sound routine, shape table, page copy |
+| `$0801-` | `HELLO` (or `HRCGTEST`) |
+| `$0C00-$0FE2` | Character generator, row tables and font |
+| `$1000-$119A` | Fill |
+| `$1200-$126B` | Tone |
+| `$1300-$136F` | Shape table |
 | `$2000-$3FFF` | Hi-res page 1 |
 | `$4000-$5FFF` | Hi-res page 2 |
-| `$6001-$95FF` | Game, variables and strings (about 13.5 KB) |
+| `$6001-$95FF` | `MATHTEST` (about 9.5 KB), then variables and strings |
 
-The loader will start the game with
+`HELLO` starts the game with
 `POKE 103,1: POKE 104,96: POKE 24576,0: PRINT CHR$(4);"RUN MATHTEST"`,
-all on one line. The test program stays at `$0801` and moves its variables
-up with `LOMEM: 24576` instead.
+all on one line: after the `POKE`s Applesoft no longer finds `HELLO`'s own
+lines. `HRCGTEST` stays at `$0801` and moves its variables up with
+`LOMEM: 24576` instead.

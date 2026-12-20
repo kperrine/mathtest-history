@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""Build Math1_AII.dsk, a DOS 3.3 disk with the hi-res character generator
-and its test program. Needs only Python 3.
+"""Build Math1_AII.dsk, a DOS 3.3 disk with the Apple II port of Mathtest 1.
+Needs only Python 3.
 
     python3 tools/build.py [--boot DOS33.dsk]
 
 --boot copies DOS (tracks 0-2) from a DOS 3.3 disk image you supply, such
 as the DOS 3.3 System Master, so the disk boots straight into HELLO.
 Without it the disk holds files only: boot DOS 3.3 in drive 1 first.
+
+The disk holds:
+  HELLO     loader: loads MATHLIB, then runs MATHTEST at $6001
+  MATHTEST  the game (mathtest.bas)
+  MATHLIB   machine language and data at $0C00: HRCG, FILL, TONE, shapes
+  HRCGTEST  character generator test (hrcgtest.bas)
 """
 
 import argparse
@@ -18,9 +24,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import applesoft  # noqa: E402
 import asm6502  # noqa: E402
 import dos33  # noqa: E402
+import shapes  # noqa: E402
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CGA_FONT = os.path.join(HERE, "..", "MATH1", "SMCHARST.DAT")
+
+LIB_START = 0x0C00
+SHAPES_AT = 0x1300      # mathtest.bas: POKE 232,0: POKE 233,19
+PROGRAM_AT = 0x6001     # above both hi-res pages; set by the loader
+LIB_SOURCES = ["hrcg.s", "fill.s", "tone.s"]
 
 
 def convert_font(path):
@@ -44,6 +56,35 @@ def convert_font(path):
     return bytes(font)
 
 
+def make_shapes(font):
+    """Shape 1: the "TEST" target, one letter above another (was GET ... T)."""
+    test = shapes.bitmap_vectors(shapes.text_column(font, "TEST"), 7)
+    return shapes.shape_table([shapes.pack(test)])
+
+
+def build_library(build):
+    """Assemble the routines and pack them, with the shapes, into one image
+    starting at LIB_START. Returns (image, {segment: (start, end)})."""
+    segments = []
+    for source in LIB_SOURCES:
+        origin, code, _ = asm6502.assemble(os.path.join(HERE, source))
+        segments.append((source, origin, code))
+    with open(os.path.join(build, "font.bin"), "rb") as f:
+        font = f.read()
+    segments.append(("shapes", SHAPES_AT, make_shapes(font)))
+
+    segments.sort(key=lambda s: s[1])
+    image = bytearray()
+    spans = {}
+    for name, origin, code in segments:
+        offset = origin - LIB_START
+        if offset < len(image):
+            raise SystemExit(f"{name} at ${origin:04X} overlaps the segment before it")
+        image += bytes(offset - len(image)) + code
+        spans[name] = (origin, origin + len(code) - 1)
+    return bytes(image), spans
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--boot", metavar="DOS33.dsk",
@@ -56,26 +97,36 @@ def main():
     with open(os.path.join(build, "font.bin"), "wb") as f:
         f.write(convert_font(CGA_FONT))
 
-    origin, code, symbols = asm6502.assemble(os.path.join(HERE, "hrcg.s"))
-    with open(os.path.join(build, "hrcg.bin"), "wb") as f:
-        f.write(code)
+    library, spans = build_library(build)
+    with open(os.path.join(build, "mathlib.bin"), "wb") as f:
+        f.write(library)
 
-    with open(os.path.join(HERE, "hello.bas")) as f:
-        program = applesoft.tokenize(f.read())
+    def basic(name, start=0x0801, strip_rems=False):
+        with open(os.path.join(HERE, name)) as f:
+            return applesoft.tokenize(f.read(), start, strip_rems)
+
+    loader = basic("hello.bas")
+    # Comments stay in mathtest.bas; the disk copy drops them for memory.
+    game = basic("mathtest.bas", PROGRAM_AT, strip_rems=True)
+    test = basic("hrcgtest.bas")
 
     boot = None
     if args.boot:
         with open(args.boot, "rb") as f:
             boot = f.read()[:3 * 16 * 256]
     disk = dos33.Disk(boot_tracks=boot)
-    disk.add_applesoft("HELLO", program)
-    disk.add_binary("HRCG", origin, code)
+    disk.add_applesoft("HELLO", loader)
+    disk.add_applesoft("MATHTEST", game)
+    disk.add_binary("MATHLIB", LIB_START, library)
+    disk.add_applesoft("HRCGTEST", test)
     with open(args.output, "wb") as f:
         f.write(disk.build())
 
-    print(f"HRCG   ${origin:04X}-${origin + len(code) - 1:04X} ({len(code)} bytes,"
-          f" code {symbols['ROWLO'] - origin} bytes)")
-    print(f"HELLO  {len(program)} bytes, ends ${0x0801 + len(program) - 1:04X}")
+    for name, (start, end) in spans.items():
+        print(f"  {name:8} ${start:04X}-${end:04X} ({end - start + 1} bytes)")
+    end = PROGRAM_AT + len(game) - 1
+    print(f"  MATHTEST ${PROGRAM_AT:04X}-${end:04X} ({len(game)} bytes);"
+          f" {0x9600 - end - 1} bytes left below DOS for variables and strings")
     print(f"Wrote {os.path.relpath(args.output)} ({'bootable' if boot else 'files only'})")
 
 

@@ -38,9 +38,11 @@ def _next_char(text, pos):
     return text[pos].upper() if pos < len(text) else ""
 
 
-def tokenize_line(text):
+def tokenize_line(text, strip_rems=False):
     """Crunch the body of one line (after the line number), following the
-    Applesoft ROM's rules: spaces dropped, keywords found even inside names."""
+    Applesoft ROM's rules: spaces dropped, keywords found even inside names.
+    strip_rems drops the text after REM (the REM itself stays, so the line
+    can still be a GOTO or GOSUB target)."""
     out = bytearray()
     pos = 0
     in_data = False
@@ -91,14 +93,15 @@ def tokenize_line(text):
         out.append(token)
         pos = end
         if token == TOK_REM:
-            out += text[pos:].encode("ascii")
+            if not strip_rems:
+                out += text[pos:].encode("ascii")
             break
         if token == TOK_DATA:
             in_data = True
     return bytes(out)
 
 
-def tokenize(source, start=0x0801):
+def tokenize(source, start=0x0801, strip_rems=False):
     """Tokenize a whole program. Returns the bytes stored from `start` on,
     ending with the two zero bytes of the end-of-program link."""
     lines = []
@@ -107,7 +110,7 @@ def tokenize(source, start=0x0801):
         if not raw.strip():
             continue
         number, _, body = raw.strip().partition(" ")
-        lines.append((int(number), tokenize_line(body)))
+        lines.append((int(number), tokenize_line(body, strip_rems)))
     lines.sort()
     out = bytearray()
     addr = start
