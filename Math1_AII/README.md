@@ -8,8 +8,8 @@ a test program for it. The game itself is not ported yet.
 
 | File | What it is |
 |---|---|
-| `hrcg.s` | 6502 source for the character generator (77 bytes of code, plus row tables and font) |
-| `hello.bas` | Applesoft test program that draws the whole character set |
+| `hrcg.s` | 6502 source for the character generator (179 bytes of code, plus row tables and font) |
+| `hello.bas` | Applesoft test program: draws the character set on both pages and flips between them |
 | `tools/build.py` | Builds everything into `Math1_AII.dsk` |
 | `tools/asm6502.py` | Small 6502 assembler used by the build |
 | `tools/applesoft.py` | Applesoft BASIC tokenizer |
@@ -38,22 +38,49 @@ included. In an emulator, either:
 ## Using HRCG from Applesoft
 
     PRINT CHR$(4);"BLOAD HRCG"
-    POKE 6,ASC(C$): POKE 7,COL: POKE 8,ROW: CALL 3072
+    CALL 3075,R,C,S$
 
-Columns are 0-39 and rows 0-23 on hi-res page 1. Each call overwrites one
-7x8 cell, like `PUT ... PSET` in the IBM version. Codes 32-127 are drawn;
-anything else, or a position off the screen, is ignored. It uses zero page
-`$06-$08` and `$FA-$FD`, which Applesoft and DOS leave free.
+draws any string expression at row `R` (1-24), column `C` (1-40), counting
+like `VTAB`/`HTAB` and the IBM version's `R`/`C`. Text wraps from column 40
+to the next row. If the starting row or column is out of range, nothing is
+drawn. Each character overwrites its whole 7x8 cell, like `PUT ... PSET` in
+the IBM version, so spaces black out whatever was underneath.
+
+`CALL` leaves Applesoft's text pointer just after its address, so the
+routine reads `,R,C,S$` itself using the same ROM routines Applesoft uses
+(`CHKCOM`, `GETBYT`, `FRMEVL`, `FRESTR`). `FRESTR` hands back the string's
+length and address, which is how the routine finds the characters, whether
+`S$` is a variable, a literal or something like `"Score:" + STR$(SC)`.
+
+Text goes to the page that `HPLOT` and `XDRAW` draw on:
+
+| To | Use |
+|---|---|
+| Draw on page 1 / page 2 | `POKE 230,32` / `POKE 230,64` |
+| Show page 1 / page 2 | `POKE -16300,0` / `POKE -16299,0` |
+| Full screen, no text window | `POKE -16302,0` |
+
+For a single character there is also `POKE 6,code: POKE 7,col: POKE 8,row:
+CALL 3072`, with column 0-39 and row 0-23. HRCG uses zero page `$06-$09`,
+`$FA-$FD` and Applesoft's `$5E-$5F` temporary pointer.
+
+The string call spends about 380 cycles (0.4 ms) per character, so a full
+line takes around 15 ms.
 
 ## Memory map
 
+The game will use both hi-res pages, so it loads above them:
+
 | Address | Use |
 |---|---|
-| `$0801-` | Applesoft program |
-| `$0C00-$0F7C` | HRCG code, row tables and font |
+| `$0801-` | Loader (the test program runs here for now) |
+| `$0C00-$0FE2` | HRCG code, row tables and font |
+| `$0FE3-$1FFF` | Free: sound routine, shape table, page copy |
 | `$2000-$3FFF` | Hi-res page 1 |
-| `$4000-` | Variables (`LOMEM: 16384`) |
+| `$4000-$5FFF` | Hi-res page 2 |
+| `$6001-$95FF` | Game, variables and strings (about 13.5 KB) |
 
-The ported game will be too big to stay below `$0C00`, so it will need to
-load above the hi-res page (`POKE 103,1: POKE 104,64: POKE 16384,0` before
-running it) instead.
+The loader will start the game with
+`POKE 103,1: POKE 104,96: POKE 24576,0: PRINT CHR$(4);"RUN MATHTEST"`,
+all on one line. The test program stays at `$0801` and moves its variables
+up with `LOMEM: 24576` instead.
