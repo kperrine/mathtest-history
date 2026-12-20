@@ -15,12 +15,12 @@ playing and tuning in an emulator.
 | `fill.s` | Filled rectangles in any hi-res color (for `LINE ... BF` and the missile) |
 | `tone.s` | Speaker tones and rests (for `SOUND` and `PLAY`) |
 | `hrcgtest.bas` | Character generator test: the character set on both pages |
-| `tools/build.py` | Builds everything into `Math1_AII.dsk` |
+| `tools/build.py` | Builds everything into `Math1_Apple2.dsk` |
 | `tools/asm6502.py` | Small 6502 assembler |
 | `tools/applesoft.py` | Applesoft tokenizer |
 | `tools/dos33.py` | DOS 3.3 disk image writer |
 | `tools/shapes.py` | Shape table maker (the TEST target for `XDRAW`) |
-| `Math1_AII.dsk` | The built disk: `HELLO`, `MATHTEST`, `MATHLIB`, `HRCGTEST` |
+| `Math1_Apple2.dsk` | The built disk: `HELLO`, `MATHTEST`, `MATHLIB`, `HRCGTEST` |
 
 The build needs only Python 3:
 
@@ -36,7 +36,7 @@ leaves out the text of `REM` comments to save memory; `mathtest.bas` keeps it.
 The disk holds files only, because DOS 3.3 itself is Apple's and isn't
 included. In an emulator, either:
 
-- Boot a DOS 3.3 System Master in drive 1, put `Math1_AII.dsk` in drive 2,
+- Boot a DOS 3.3 System Master in drive 1, put `Math1_Apple2.dsk` in drive 2,
   and type `RUN HELLO,D2`; or
 - Make the disk bootable by copying DOS from a DOS 3.3 disk image you have
   (DOS-order `.dsk`, not `.po`, `.nib` or `.woz`):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Math1_AII.dsk, a DOS 3.3 disk with the Apple II port of Mathtest 1.
+"""Build Math1_Apple2.dsk, a DOS 3.3 disk with the Apple II port of Mathtest 1.
 Needs only Python 3.
 
     python3 tools/build.py [--boot DOS33.dsk]
@@ -89,7 +89,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--boot", metavar="DOS33.dsk",
                         help="DOS 3.3 disk image to copy DOS from")
-    parser.add_argument("-o", "--output", default=os.path.join(HERE, "Math1_AII.dsk"))
+    parser.add_argument("-o", "--output", default=os.path.join(HERE, "Math1_Apple2.dsk"))
     args = parser.parse_args()
 
     build = os.path.join(HERE, "build")
