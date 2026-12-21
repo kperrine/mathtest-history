@@ -34,7 +34,10 @@ this document's layout.
   letters in variable names, keywords not allowed inside names. The Apple
   port has already dealt with all of that. Take the program flow from
   `../Math1_Apple2/mathtest.bas` and the coordinates from
-  `../MATH1/MATH.BAS`, since the C64 needs no 7/8 scaling.
+  `../MATH1/MATH.BAS`, since the C64 needs no 7/8 scaling. The flow brings
+  the changes made while playing the Apple port (see
+  [From the Apple port](#from-the-apple-port)); what the Apple left out or
+  moved only for its smaller screen comes back.
 - Circles at the ends of the starburst lines are left out, as on the Apple.
 
 ## Screen model
@@ -186,10 +189,16 @@ game loop doesn't spend BASIC time on `$D010`.
 - `SOUND F,D`: voice 1, pulse wave at 50% (closest to the PC speaker),
   frequency register = F * 16777216 / clock (985248 Hz on PAL, 1022727 on
   NTSC), D/18.2 seconds long. Plays in the foreground.
-- `PLAY`: parse the four tunes at start-up as the Apple port does (its lines
-  9060-9100 and `DATA` 9530-9560 carry over), into note tables that MATHLIB
-  plays from the interrupt. `MB` tunes play in the background while the game
-  goes on, as on the IBM; `MF` tunes wait until they finish.
+- `PLAY`: the build turns the four `PLAY` strings into note tables in
+  MATHLIB (a SID frequency and a length in frames for each note, for PAL and
+  for NTSC), which MATHLIB plays from the interrupt. Nothing is parsed at
+  start-up: the Apple port first parsed them in BASIC and it took seconds, so
+  it moved to tables worked out ahead of time (its `DATA` 9520-9561). `MB`
+  tunes play in the background while the game goes on, as on the IBM; `MF`
+  tunes wait until they finish.
+- A key pressed during a tune stops it after the current note and is left
+  for the screen to act on, as on the Apple port. On the hit screen ("MATHTEST
+  passed!") the tune plays once, and any key continues.
 - `SOUND 0,...` clicks: a frame of noise on voice 3.
 
 ## Keyboard
@@ -198,7 +207,11 @@ game loop doesn't spend BASIC time on `$D010`.
   128 to fold them to 65-90, as the Apple port's `GOSUB 30` uppercases.
 - The C64 has no ESC key. Use the **<-** key (top left of the keyboard,
   where ESC sits on a PC; `GET` returns `CHR$(95)`). Prompts spell it `<-`
-  in the font, as in "Press <- to quit." RETURN and SPACE are unchanged.
+  in the font, as in "Press <- to quit." The Apple port left its "Press ESC"
+  prompts out for room; the C64 has the IBM's 25 rows, so they come back.
+- As on the Apple port: any key but <- fires the missile (the IBM used the
+  space bar), and on the title D starts the demonstration, Q quits and any
+  other key goes to the options menu.
 - Optionally disable RUN/STOP in the release (`POKE 808,239`). RUN/STOP plus
   RESTORE resets the VIC and the IRQ vector, which ends the game.
 
@@ -213,6 +226,13 @@ game loop doesn't spend BASIC time on `$D010`.
   when slow.
 - The game loop: pace each of the IBM's three frames per target step to whole
   frames (start at 2 jiffies and tune by playing).
+- Start from the Apple port's play-tested pace: the fired missile climbs 5
+  pixels a frame (`MS`, the IBM's was 3); on the title it sits on the pad
+  for about 10 seconds, flashing every quarter second, then rises 4 pixels a
+  frame; the pause after "Correct!" is 0.8 seconds. The Apple's limit of
+  `MS` <= 6 came from its page flipping and doesn't apply here.
+- A miss comes one step higher than on the IBM (`BY > 9 - MS`), as on the
+  Apple port.
 - `RANDOMIZE TIMER`: `X = RND(-TI)` after the first key wait.
 
 ## Memory map
@@ -234,7 +254,12 @@ its first line with the usual idiom,
 `1 IF LD = 0 THEN LD = 1: LOAD "MATHLIB",8,1`: a `LOAD` from a running
 program restarts it from the top with variables kept. MEMTOP must drop to
 `$8000` before any string is made, since `$9000` is inside the default string
-area.
+area. (`CHARTEST` does this and has been run.)
+
+A real 1541 takes several seconds over `MATHLIB`'s 25 blocks, so show a
+LOADING message with a bar first, on the normal screen, as the Apple port's
+`HELLO` does: filled when `MATHTEST` starts, after `MATHLIB` loads, and when
+set-up is done.
 
 ## Machine-language routines (MATHLIB)
 
@@ -243,10 +268,16 @@ Apple port does with `CALL`: `CHKCOM` `$AEFD`, `FRMNUM` `$AD8A`, `GETADR`
 `$B7F7`, `GETBYT` `$B79E`, `FRMEVL` `$AD9E`, `FRESTR` `$B6A3`. A jump table
 at `$9000` keeps the addresses fixed.
 
+`mathtest.bas` calls them through variables made at set-up, as the Apple
+port does (`CALL PS,6,3,"Correct!"`): `SYS PS,6,3,"Correct!"` reads better
+than `SYS 36870,...`, and BASIC finds a variable faster than it reads a
+number. Keep the Apple's names where the routine is the same (`PS` text,
+`FI` fill, `SN` sound, `WT` wait).
+
 | Call | Does |
 |---|---|
 | Init | Bank 2, multicolor mode, colors, sprite images, IRQ handlers (split off) |
-| Text `R,C,S$` | String at row R, column C (1-based, as `GOSUB 9000`): writes codes and color RAM, never scrolls, handles the strip |
+| Text `R,C,S$` | String at row R, column C (1-based, as `GOSUB 9000`): writes codes and color RAM, never scrolls, handles the strip. Spaces write blank cells, as the Apple's `PS` does (the IBM skipped them); the score line uses that, with a space at each end to frame it in black on the green ground |
 | Fill `R1,C1,R2,C2,code,color` | Rectangle of one character: solid areas, clears, the wipe after a hit |
 | Frame `style` | Thin border pieces for one of the seven styles |
 | Split `screen` | Enter the strip for the title or TEST screen, or leave it (see above) |
@@ -293,6 +324,8 @@ first, so autostart finds it.
 | `tools/cbmbasic.py` | Done: BASIC V2 tokenizer, following the ROM's rules (spaces kept, keywords found inside names); `detokenize` lists a program back and checks its line links |
 | `tools/d64.py` | Done: D64 writer, and a reader the build uses to check the image. `c1541 -validate` passes |
 | `charsets.py` | To do: renders charset A's logo, border, line and trail pieces, and the title strip's window and static codes, from the IBM coordinates |
+| `tunes.py` | To do: turns the four `PLAY` strings into MATHLIB's note tables, PAL and NTSC |
+| Name check | To do: in `cbmbasic.py`, list variable names and flag two-letter clashes and reserved names |
 
 Source rules for the tokenizer: keywords and variable names in uppercase;
 text in quotes, after `REM` and after `DATA` is stored as written, so
@@ -316,7 +349,7 @@ shifted keys), `\n` is RETURN and `_` is the <- key:
 ## Order of work
 
 1. Tools: tokenizer, D64 writer, font conversion. A test program that
-   installs MATHLIB and shows the character set (like `HRCGTEST`).
+   installs MATHLIB and shows the character set (like `HRCGTEST`). Done.
 2. MATHLIB core: init, text, fill, frame; interrupts with the split off.
 3. The still screens: options, question, passed, goal, quit, demo text.
 4. Sprites and the game loop: target, missile, trail in rows 9-24, timing,
@@ -325,7 +358,8 @@ shifted keys), `\n` is RETURN and `_` is the <- key:
    title (logo, author line, TEST stacks).
 6. Sound: SID, `PLAY` tables, background tunes.
 7. Play and tune in VICE on PAL and NTSC; write `README.md` in the Apple
-   port's style, replacing this plan.
+   port's style, replacing this plan, with a "How this port came about"
+   section like the Apple README's.
 
 ## Risks and open questions
 
@@ -336,7 +370,35 @@ shifted keys), `\n` is RETURN and `_` is the <- key:
   codes. Anything more in rows 0-8 there has to go in the window.
 - **BASIC speed**: C64 BASIC is about as fast as Applesoft, but sprites
   remove the Apple's `XDRAW`s and page flips, so the game loop should have
-  room. Measure early (step 4).
+  room. Measure early (step 4). Apply what the Apple port learned: make the
+  game loop's variables first (BASIC searches variables in the order they
+  were made), pass variables rather than number constants to `SYS`, and
+  skip the key and hit checks when they can't apply.
+- **BASIC's traps**: only the first two letters of a variable name count
+  (the IBM's `TR` and `TRY` would be the same variable), and keywords are
+  found inside names. The Apple port's names already avoid both, but the C64
+  has keywords Applesoft lacks (`GO`, and `TI` and `ST` are reserved), so
+  add a check to `cbmbasic.py` that lists every variable name and flags
+  clashes.
+
+## From the Apple port
+
+Changes made while playing the Apple port, after this plan was first
+written, that the C64 takes too (most come with its BASIC):
+
+| Apple change | On the C64 |
+|---|---|
+| Any key but ESC fires the missile | Any key but <- |
+| Title: any key other than D and Q goes to the options | Same |
+| Missile climbs one more step before a miss (`BY > 9 - MS`) | Same |
+| Pause after "Correct!" cut from 1.8 to 0.8 seconds | Same |
+| Score line padded with a space at each end | Same; spaces write blank cells |
+| Hit screen drawn before its tune; the tune plays once; any key continues | The tune plays in the background as the screen is drawn, as on the IBM; once; any key continues |
+| A key stops a tune after the current note, and is left for the screen | Same, in MATHLIB's tune player |
+| Tunes worked out ahead of time into `DATA`, not parsed at start-up | Worked out by the build into MATHLIB tables |
+| Routines called through variables (`PS`, `FI`, `SN`, `RS`, `WT`, `CL`); game loop variables made first | Same, with `SYS` |
+| `HELLO` shows a LOADING bar | `MATHTEST` shows one while `MATHLIB` loads |
+| Pages cleared before they're shown, so an old game page doesn't flash | Not needed: no page flipping. The split's enter and leave order does the same job for the strip |
 
 ## Decisions
 
