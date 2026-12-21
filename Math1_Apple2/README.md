@@ -53,6 +53,7 @@ felt, came from Kenneth's runs in the emulator.
 | `hrcg.s` | Hi-res character generator: draws text in the Mathtest font |
 | `fill.s` | Filled rectangles in any hi-res color (for `LINE ... BF` and the missile) |
 | `tone.s` | Speaker tones and rests (for `SOUND` and `PLAY`) |
+| `chorus.s` | The two-voice "Correct!" beep |
 | `hrcgtest.bas` | Character generator test: the character set on both pages |
 | `tools/build.py` | Builds everything into `Math1_Apple2.dsk` |
 | `tools/asm6502.py` | Small 6502 assembler |
@@ -159,6 +160,7 @@ variable is also quicker for Applesoft than a number it has to read.
 | `CALL 4096,X1,Y1,X2,Y2,C` | `FI` | Fill a rectangle, corners included, in `HCOLOR` `C` (0-7) |
 | `CALL 4608,N,C` | `SN` | Sound `C` half-waves of `5.02*N+36` cycles each: frequency `510250/(5.02*N+36)` Hz |
 | `CALL 4611,N,C` | `RS` | Rest for as long as `CALL 4608,N,C` would sound |
+| `CALL 4992` | `CH` | The "Correct!" beep, about 0.27 s: two counters, reloaded every $30 and $31 passes, both toggle the speaker, and the two pitches beat against each other. Modeled on the two-voice beeps of other Apple II games |
 | `CALL 4614,T` | `WT`; `WL` = 4617 | Wait `T` hundredths of a second, or until a key is pressed (the key is left to read). `PEEK(4617) + 256 * PEEK(4618)` is the time left |
 | `XDRAW 1 AT X,Y` | | The TEST target, after `POKE 232,0: POKE 233,19` (shape table at `$1300`) |
 
@@ -187,6 +189,7 @@ about 9 ms; a full-screen fill about 0.6 s.
 | `$1000-$119A` | Fill |
 | `$1200-$12A9` | Tone and wait |
 | `$1300-$136F` | Shape table |
+| `$1380-$13A9` | "Correct!" beep |
 | `$2000-$3FFF` | Hi-res page 1 |
 | `$4000-$5FFF` | Hi-res page 2 |
 | `$6001-$95FF` | `MATHTEST` (about 9.5 KB), then variables and strings |

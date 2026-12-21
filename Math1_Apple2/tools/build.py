@@ -11,7 +11,7 @@ Without it the disk holds files only: boot DOS 3.3 in drive 1 first.
 The disk holds:
   HELLO     loader: loads MATHLIB, then runs MATHTEST at $6001
   MATHTEST  the game (mathtest.bas)
-  MATHLIB   machine language and data at $0C00: HRCG, FILL, TONE, shapes
+  MATHLIB   machine language and data at $0C00: HRCG, FILL, TONE, shapes, CHORUS
   HRCGTEST  character generator test (hrcgtest.bas)
 """
 
@@ -32,7 +32,7 @@ CGA_FONT = os.path.join(HERE, "..", "MATH1", "SMCHARST.DAT")
 LIB_START = 0x0C00
 SHAPES_AT = 0x1300      # mathtest.bas: POKE 232,0: POKE 233,19
 PROGRAM_AT = 0x6001     # above both hi-res pages; set by the loader
-LIB_SOURCES = ["hrcg.s", "fill.s", "tone.s"]
+LIB_SOURCES = ["hrcg.s", "fill.s", "tone.s", "chorus.s"]
 
 
 def convert_font(path):
