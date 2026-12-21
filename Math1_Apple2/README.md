@@ -2,8 +2,47 @@
 
 A port of [Version 1](../MATH1) to the Apple II. The whole game is ported
 to Applesoft: title screen, options, multiplication and division problems,
-blasting the TEST, the demonstration and the quit screens. It still needs
-playing and tuning in an emulator.
+blasting the TEST, the demonstration and the quit screens. It has been
+played and tuned in an emulator along the way.
+
+## How this port came about
+
+Kenneth Perrine started Mathtest in middle school on an IBM PC, and had
+wanted to bring it to the Apple II since around 1989. It took 37 years: the
+port was finally made in 2026, with the help of
+[Claude Code](https://claude.com/claude-code), Anthropic's AI coding
+assistant.
+
+The work was a conversation over many rounds. Kenneth set the direction and
+made the design calls:
+- keep his own Mathtest font, through a hi-res character generator written
+  for it, with text on the character grid;
+- load the game above both hi-res pages so it can use them both;
+- draw screens while the player watches, as the IBM version does;
+- later, structure the page flipping so the game ran as quickly as before.
+
+He ran each build in an emulator and reported what he saw and heard:
+misaligned borders, flashes slower than intended, a block that didn't climb
+high enough, a tune that played twice. Each report drove the next round of
+changes.
+
+Claude Code wrote the code and the tools: the Applesoft port of `MATH.BAS`,
+the machine-language routines (character generator, fill, tone and wait),
+and the Python tools that build the disk, since the Mac it was made on had
+none of the usual Apple II development tools installed. It couldn't run an
+Apple II itself, so it checked its work in other ways:
+- it ran the machine-language routines in a 6502 simulator
+  ([py65](https://github.com/mnaberez/py65)), with stand-ins for the
+  Applesoft ROM routines they call;
+- it compared what they drew against a model of the screen, pixel by pixel;
+- it counted the machine cycles behind each tone and delay;
+- it checked the Applesoft for the language's traps: only the first two
+  letters of a variable name count, and keywords are found even inside
+  names;
+- it simulated the game frame by frame to check each page as it was shown.
+
+What only playing could show, such as speed, color fringes and how the game
+felt, came from Kenneth's runs in the emulator.
 
 ## Files
 
@@ -50,16 +89,16 @@ included. In an emulator, either:
 | X coordinates | Scaled by 7/8, so the 8-pixel text grid lands on the 7-pixel one |
 | Text rows 1-25 | Rows 1-24; bottom-row prompts move up a row where borders need it |
 | Colors 1, 2, 3 (green, red, brown) | `HCOLOR` 1, 5, 3 (green, orange, white) |
-| Font from `SMCHARST.DAT`, `GOSUB 9000` | `CALL 3075,R,C,S$` |
-| `LINE ... ,BF` | `CALL 4096,X1,Y1,X2,Y2,C` | `FI` |
+| Font from `SMCHARST.DAT`, `GOSUB 9000` | `CALL PS,R,C,S$` (`CALL 3075`) |
+| `LINE ... ,BF` | `CALL FI,X1,Y1,X2,Y2,C` (`CALL 4096`) |
 | `LINE ... ,B` | `GOSUB 45`: `HPLOT` box with 2-pixel sides so colors show |
-| `PUT ... ,T,XOR` (the target) | `XDRAW 1 AT X,Y` | |
+| `PUT ... ,T,XOR` (the target) | `XDRAW 1 AT X,Y` |
 | `PUT ... ,BM` (the missile) | Fills in orange and green, as `PSET` and `PRESET` drew it; in the game it flickers between them on the pad and in flight, over an orange trail |
 | `GET`/`PUT` of the logo and titles | Redrawn with `HPLOT` and the character generator |
 | `CLS` | `GOSUB 20` clears page 1, then shows it, so the game's old page isn't seen; screens are drawn while you watch, as on the IBM |
 | Target animation | Page flipping: each time the target moves, the game and demo erase and draw it on the hidden page, then show that page |
 | `INKEY$` | `GOSUB 30` (keyboard at -16384, uppercased) |
-| `SOUND F,D` / `PLAY` | `CALL 4608,N,C`; the `PLAY` strings are parsed at start-up, and a key pressed during a tune stops it after the current note |
+| `SOUND F,D` / `PLAY` | `CALL SN,N,C` (`CALL 4608`); the `PLAY` strings are parsed at start-up, and a key pressed during a tune stops it after the current note |
 | `SOUND 0,...` (clicks) | `PEEK(-16336)` |
 | `RANDOMIZE TIMER` | Seeded from how long the sound question waits |
 | `STR$` leading space | Added back where the layout needs it |
@@ -150,7 +189,7 @@ about 9 ms; a full-screen fill about 0.6 s.
 | `$1300-$136F` | Shape table |
 | `$2000-$3FFF` | Hi-res page 1 |
 | `$4000-$5FFF` | Hi-res page 2 |
-| `$6001-$95FF` | `MATHTEST` (about 9.5 KB), then variables and strings |
+| `$6001-$95FF` | `MATHTEST` (about 10 KB), then variables and strings |
 
 `HELLO` starts the game with
 `POKE 103,1: POKE 104,96: POKE 24576,0: PRINT CHR$(4);"RUN MATHTEST"`,
