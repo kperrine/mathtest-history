@@ -2,12 +2,16 @@
 
 A plan for porting [Version 1](../MATH1) to the C64.
 
-**Progress:** steps 1 and 2 of [Order of work](#order-of-work) are done:
-the build tools; charset A with the font and every screen's line art; and
-MATHLIB's init, text, fill and art routines with the raster interrupt. Two
-test programs on the disk have been run in VICE on PAL and NTSC: `CHARTEST`
-(the character set) and `ARTTEST` (each screen's line art and text, and the
-split's timing). `python3 tools/build.py` makes `Math1_C64.d64`.
+**Progress:** steps 1-3 of [Order of work](#order-of-work) are done:
+the build tools; charset A with the font and every screen's line art;
+MATHLIB's init, text, fill, art and wait routines with the raster interrupt;
+and `mathtest.bas` with all of its still screens. The game runs from the
+loading bar through the title, options, questions, passed, goal, demonstration
+and quit screens, in VICE on PAL and NTSC; a placeholder on the TEST screen
+takes H for a hit and M for a miss until step 4 brings the sprites. Two test
+programs are also on the disk: `CHARTEST` (the character set) and `ARTTEST`
+(each screen's line art and text, and the split's timing).
+`python3 tools/build.py` makes `Math1_C64.d64`.
 
 The [Apple II port](../Math1_Apple2) is the model for tools, conventions and
 this document's layout.
@@ -283,13 +287,13 @@ The VIC uses bank 2 (`$8000-$BFFF`): `POKE 56576,(PEEK(56576) AND 252) OR 1`.
 | `$8000-$83E7` | Screen; sprite pointers at `$83F8-$83FF` (`POKE 648,128` points the KERNAL at it) |
 | `$8400-$85FF` | Sprite images |
 | `$8800-$8FFF` | Charset B (`$D018` = `$02`) |
-| `$9000-$9FFF` | MATHLIB code (856 bytes so far). The CPU sees RAM here; the VIC sees the character ROM, which it never shows in this layout |
+| `$9000-$9FFF` | MATHLIB code (990 bytes so far). The CPU sees RAM here; the VIC sees the character ROM, which it never shows in this layout |
 | `$A000-$A7FF` | Charset A (`$D018` = `$08`), in RAM under BASIC ROM. It's loaded there and never read back by the CPU |
 | `$A800-$BFFF` | MATHLIB data, in RAM under BASIC ROM: the art steps (`$A800`, 1.4 KB) and later the tunes. MATHLIB switches BASIC ROM out while it reads them (bit 0 of location 1); the interrupt only uses the KERNAL and MATHLIB, so it's safe meanwhile |
 | `$C000-$CFFF` | Free |
 
 `MATHLIB` is one file loaded from `$9000` to the end of its data (now
-`$AD9E`, 30 blocks). The game loads it itself in
+`$AD86`, 30 blocks). The game loads it itself in
 its first line with the usual idiom,
 `1 IF LD = 0 THEN LD = 1: LOAD "MATHLIB",8,1`: a `LOAD` from a running
 program restarts it from the top with variables kept. MEMTOP must drop to
@@ -321,12 +325,13 @@ number. Keep the Apple's names where the routine is the same (`PS` text,
 | `SYS 36870,R,C,S$` | `PS` | Text at row R, column C (1-based, as `GOSUB 9000`): code = ASCII - 32, color RAM from location 36912 (white). Never scrolls; stops at the end of the screen. Spaces write blank cells, as the Apple's `PS` does (the IBM skipped them); the score line uses that, with a space at each end to frame it in black on the green ground. Done; the strip comes in step 5 |
 | `SYS 36873,X1,Y1,X2,Y2,C` | `FI` | Fill: the IBM's `LINE (X1,Y1)-(X2,Y2),C,BF` on whole cells, solid in IBM color C or blank for 0. `CLS` is `SYS FI,0,0,319,199,0`; the wipe after a hit is the IBM's own bands. Done |
 | `SYS 36876,N` | `AR` | Art: replay line-art step N (above). Done |
+| `SYS 36879,T` | `WT` | Wait T hundredths of a second, or until a key is waiting (`$C6`). It counts frames: 6/300 s each on PAL, 5/300 on NTSC, set by init from location `$02A6`. Done |
+| `SYS 36882` | `WO` | Go on with the last wait for the time it has left, after a key that doesn't end it (the answer timer reads a wrong digit and keeps counting, as the IBM does). Done |
 | Split `screen` | | Enter the strip for the title or TEST screen, or leave it (see above) |
 | Line `X0,Y0,X1,Y1,pattern` | | Bresenham in fat pixels, into the window |
 | Trail `X,Ytop,Ybottom` | | Missile trail: characters in rows 9-24, window pixels in rows 1-8 |
 | Sprite `N,X,Y` | | Move a sprite, handling `$D010` |
 | Sound `F,D` / Tune `N` / Click | SID, foreground and background |
-| Wait `T` | | T hundredths of a second, or until a key |
 
 The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
 `PEEK` and `POKE`:
@@ -365,8 +370,8 @@ The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
 ## Build
 
 Python 3 only, as for the Apple port: `python3 tools/build.py` writes
-`Math1_C64.d64`. It now holds `CHARTEST` and `MATHLIB`; `MATHTEST` will go
-first, so autostart finds it.
+`Math1_C64.d64`. It holds `MATHTEST` (first, so autostart finds it),
+`CHARTEST`, `ARTTEST` and `MATHLIB`.
 
 | Tool | Status |
 |---|---|
@@ -402,6 +407,15 @@ image is easy to mistake for a new result. `-limitcycles` ends the run with
 an error status, so don't chain runs with `&&`. Run one VICE at a time on
 the same disk image.
 
+To play through the game, start VICE with `-remotemonitor` and drive it over
+127.0.0.1:6510: `keybuf x` types (no quotes; a lone space is trimmed, so use
+another key for "any key"), `m 0039 003a` reads the BASIC line running, `m
+8000 83e7` reads the screen, `screenshot "name.png" 2` saves one, and `warp
+off` gives real time after a warped load. Wait until the program reaches its
+key loop before typing: the screens flush the buffer (`POKE KB,0`) once they're
+drawn, so a key typed while one draws is lost, as on the real machine. The
+emulator runs on between connections, so do a timed sequence in one session.
+
 `ARTTEST` keys: 1-8 show the title, options, question, TEST ground, passed,
 goal (cycling its border), demonstration and quit screens; 9 is the split
 test; any key returns to the menu, which shows the frame counter; <- quits.
@@ -413,6 +427,8 @@ test; any key returns to the menu, which shows the frame counter; <- quits.
 2. MATHLIB core: init, text, fill, art; interrupts with the split off;
    `tools/art.py`. A test program, `ARTTEST`, that shows each screen. Done.
 3. The still screens: options, question, passed, goal, quit, demo text.
+   Done: `mathtest.bas`, with stubs for the sound (step 6) and a TEST
+   placeholder (step 4).
 4. Sprites and the game loop: target, missile, trail in rows 9-24, timing,
    keys.
 5. The split: TEST screen first (empty strip, burst, "Missed!"), then the

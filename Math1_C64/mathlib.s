@@ -20,12 +20,19 @@
 ;                       IBM color C (1 green, 2 red, 3 white) or blank (0)
 ;   SYS 36876,N         Art: replay step N of the screens' line art
 ;                       (tools/art.py)
+;   SYS 36879,T         Wait: T hundredths of a second (0-65535), or until a
+;                       key is waiting (left for GET: PEEK(198) > 0 tells)
+;   SYS 36882           Wait on: go on with a wait a key cut short, for the
+;                       time it had left
 ;
 ; Locations BASIC may read or set:
 ;   36912 ($9030)  text color for SYS 36870 (C64 color RAM value)
 ;   36913 ($9031)  $D018 for rows 0-8 (the strip), set each frame
 ;   36914 ($9032)  $D018 for rows 9-24; equal to 36913 when the split is off
 ;   36915 ($9033)  frame counter, counts up every frame
+;
+; Waits count frames: 6/300 second on PAL (50 a second), 5/300 on NTSC
+; (60 a second), so a wait is exact to a frame on either.
 ;
 ; Built by tools/build.py with ../Math1_Apple2/tools/asm6502.py.
 
@@ -78,6 +85,8 @@ LINNUM  = $14
 INDEX   = $22           ; BASIC temporary pointer, also ours during a SYS
 
 ; Zero page ($FB-$FE are free under BASIC)
+NDX     = $C6           ; keys waiting in the keyboard buffer
+PALNTS  = $02A6         ; 1 on PAL, 0 on NTSC
 PTR     = $FB           ; into the screen
 CPTR    = $FD           ; into color RAM
 
@@ -91,9 +100,9 @@ LINESW  = 122           ; last pixel line of row 8
         JMP TEXT        ; 36870
         JMP FILL        ; 36873
         JMP ART         ; 36876
-        JMP NONE        ; 36879, and on: reserved for later steps
-        JMP NONE
-        JMP NONE
+        JMP WAIT        ; 36879
+        JMP WAITON      ; 36882
+        JMP NONE        ; 36885, and on: reserved for later steps
         JMP NONE
         JMP NONE
         JMP NONE
@@ -116,6 +125,9 @@ COL2:   .byte 0
 CODE:   .byte 0
 COLOR:  .byte 0
 VERT:   .byte 0
+LEFT:   .byte 0, 0, 0       ; wait time left, in 1/300 second
+LASTF:  .byte 0             ; FRAMES when last counted
+FRAMET: .byte 6             ; 1/300 seconds a frame: 6 PAL, 5 NTSC
 
 NONE:   RTS
 
@@ -144,6 +156,10 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         LDA #WHITE
         STA BGCOL2
         STA TXTCOL
+        LDA #5          ; 1/300 second in a frame: 5 on NTSC, 6 on PAL
+        CLC
+        ADC PALNTS
+        STA FRAMET
         ; Clear the screen to code 0 (the space) and color RAM to white,
         ; hi-res: 4 pages each ($8000-$83FF also clears the sprite pointers).
         LDA #<SCREEN
@@ -493,6 +509,57 @@ ARDNXT: DEC LEN
 ARDONE: PLA
         STA R6510
         RTS
+
+; ---------------------------------------------------------------- Wait
+
+WAIT:   JSR ARGW        ; T hundredths: LEFT = 3 * T, in 1/300 second
+        LDA LINNUM
+        STA LEFT
+        LDA LINNUM+1
+        STA LEFT+1
+        LDA #0
+        STA LEFT+2
+        LDX #2
+WTMUL:  CLC
+        LDA LEFT
+        ADC LINNUM
+        STA LEFT
+        LDA LEFT+1
+        ADC LINNUM+1
+        STA LEFT+1
+        LDA LEFT+2
+        ADC #0
+        STA LEFT+2
+        DEX
+        BNE WTMUL
+WAITON: LDA FRAMES
+        STA LASTF
+WTLP:   LDA NDX         ; a key is waiting: stop, leave it for GET
+        BNE WTDONE
+        LDA LEFT
+        ORA LEFT+1
+        ORA LEFT+2
+        BEQ WTDONE      ; time is up
+        LDA FRAMES
+        CMP LASTF
+        BEQ WTLP
+        STA LASTF       ; a frame has passed: count it off
+        SEC
+        LDA LEFT
+        SBC FRAMET
+        STA LEFT
+        LDA LEFT+1
+        SBC #0
+        STA LEFT+1
+        LDA LEFT+2
+        SBC #0
+        STA LEFT+2
+        BCS WTLP
+        LDA #0          ; less than a frame was left: done
+        STA LEFT
+        STA LEFT+1
+        STA LEFT+2
+WTDONE: RTS
 
 ; ---------------------------------------------------------------- Tables
 

@@ -5,7 +5,8 @@ Needs only Python 3.
     python3 tools/build.py
 
 The disk holds:
-  CHARTEST  character set test (chartest.bas); first, so autostart runs it
+  MATHTEST  the game (mathtest.bas); first, so autostart runs it
+  CHARTEST  character set test (chartest.bas)
   ARTTEST   line art and text test (arttest.bas)
   MATHLIB   machine language at $9000, charset A at $A000, data at $A800
 
@@ -103,9 +104,11 @@ def main():
             raise SystemExit(f"{name} runs past ${BASIC_TOP:04X}")
         return program
 
+    game = basic("mathtest.bas")
     chartest = basic("chartest.bas")
     arttest = basic("arttest.bas")
-    files = [("CHARTEST", cbmbasic.prg(chartest, BASIC_START)),
+    files = [("MATHTEST", cbmbasic.prg(game, BASIC_START)),
+             ("CHARTEST", cbmbasic.prg(chartest, BASIC_START)),
              ("ARTTEST", cbmbasic.prg(arttest, BASIC_START)),
              ("MATHLIB", cbmbasic.prg(library, LIB_START))]
 
@@ -117,7 +120,8 @@ def main():
     # Read the image back: every file must come out as it went in.
     if [(n, d) for n, _, d in d64.read(image)] != files:
         raise SystemExit("disk image does not read back as written")
-    for name, program in (("chartest.bas", chartest), ("arttest.bas", arttest)):
+    for name, program in (("mathtest.bas", game), ("chartest.bas", chartest),
+                          ("arttest.bas", arttest)):
         cbmbasic.detokenize(program)  # checks the line links
         _, problems = cbmbasic.variables(program)
         if problems:
@@ -131,7 +135,7 @@ def main():
     print(f"  charset A uses {codes_used} of 256 codes")
     print("  art steps: " + ", ".join(f"{n} {ids[0]}" + (f"-{ids[-1]}" if len(ids) > 1 else "")
                                      for n, ids in screens.items()))
-    for name, program in (("CHARTEST", chartest), ("ARTTEST", arttest)):
+    for name, program in (("MATHTEST", game), ("CHARTEST", chartest), ("ARTTEST", arttest)):
         end = BASIC_START + len(program) - 1
         print(f"  {name:9} ${BASIC_START:04X}-${end:04X} ({len(program)} bytes)")
     print(f"Wrote {os.path.relpath(args.output)}")
