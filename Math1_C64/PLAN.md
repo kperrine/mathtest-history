@@ -70,6 +70,8 @@ cell edges, as the Apple port snapped to screen bytes:
   become (88,0)-(231,39), (48,48)-(279,87), (8,96)-(311,135) and
   (64,144)-(255,191). Their 8-pixel borders are then whole cells: solid and
   blank characters only.
+- The options screen's red outline (650) and the black below it (830) come
+  down from y=190 to 191, flush with the bottom of the snapped level box.
 - The logo on the options screen moves from y=9 to y=10, so it uses the same
   characters as the logo at y=2 one row lower.
 - Everything else is drawn where the IBM drew it (below).

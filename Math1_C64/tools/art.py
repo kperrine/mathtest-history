@@ -72,14 +72,16 @@ SCREENS = {
     ],
     "OPTIONS": [
         # 640-830. Boxes from GOSUB 740 snapped: (87,0) to (88,0),
-        # (47,47) to (48,48). Logo snapped from y=9 to y=10, to share the
-        # title's characters.
-        [("fill", 0, 0, 319, 199, 1), ("box", 0, 0, 319, 190, 2),
+        # (47,47) to (48,48). The red outline (650) and the black below it
+        # (830) come down a pixel, from y=190 to 191, to meet the bottom of
+        # the level box (1020, snapped the same way). Logo snapped from y=9
+        # to y=10, to share the title's characters.
+        [("fill", 0, 0, 319, 199, 1), ("box", 0, 0, 319, 191, 2),
          ("box", 30, 6, 64, 40, 3), ("box", 254, 6, 288, 40, 3),
          ("fill", 31, 7, 63, 39, 0), ("fill", 255, 7, 287, 39, 0)]
         + thick(88, 0, 231, 39) + logo(8, put=True)
         + [("line", [(97, 27), (221, 27)], 3)]
-        + thick(48, 48, 279, 87) + [("fill", 0, 191, 319, 199, 0)],
+        + thick(48, 48, 279, 87) + [("fill", 0, 192, 319, 199, 0)],
         [("fill", 256, 64, 262, 70, 3)],   # 860: sound? marker
         [("fill", 256, 64, 262, 70, 0)],   # 900
         thick(8, 96, 311, 135),            # 930, snapped from (7,95)
