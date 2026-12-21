@@ -8,7 +8,8 @@ The disk holds:
   MATHTEST  the game (mathtest.bas); first, so autostart runs it
   CHARTEST  character set test (chartest.bas)
   ARTTEST   line art and text test (arttest.bas)
-  MATHLIB   machine language at $9000, charset A at $A000, data at $A800
+  MATHLIB   machine language at $9000, charset A at $A000, sprites at $A800,
+            art steps at $A900
 
 The 6502 assembler is the Apple II port's: ../Math1_Apple2/tools/asm6502.py.
 """
@@ -31,7 +32,9 @@ CGA_FONT = os.path.join(HERE, "..", "MATH1", "SMCHARST.DAT")
 
 LIB_START = 0x9000      # MATHLIB: code, CPU-only RAM in bank 2
 CHARSET_A = 0xA000      # charset A, in RAM under BASIC ROM
-ART_DATA = 0xA800       # art steps (mathlib.s ARTDAT), under BASIC ROM
+SPRITE_DATA = 0xA800    # sprite images (mathlib.s SPRDAT), copied to $8400
+ART_DATA = 0xA900       # art steps (mathlib.s ARTDAT), under BASIC ROM
+TRAIL = 224             # missile trail characters (mathlib.s TRAIL)
 DATA_END = 0xC000       # end of the RAM under BASIC ROM
 BASIC_START = 0x0801
 BASIC_TOP = 0x8000      # MEMTOP, set by each program: POKE 55,0: POKE 56,128
@@ -62,6 +65,33 @@ def convert_font(path):
     return bytes(font)
 
 
+def trail_glyphs():
+    """The missile trail's characters, 8 per shape from code TRAIL: shape
+    byte in every row, then with 1-7 rows blank at the top (the trail's top
+    cell). Shapes: the game's missile, x 162-172 (cells at 160 and 168),
+    then the title's, x 155-165 (cells at 152 and 160)."""
+    glyphs = bytearray()
+    for shape in (0x3F, 0xF8, 0x1F, 0xFC):
+        for blank in range(8):
+            glyphs += bytes([0] * blank + [shape] * (8 - blank))
+    return bytes(glyphs)
+
+
+def sprite_images(font):
+    """Four 64-byte sprites: the TEST target (the IBM's GET (23,63)-(31,95)
+    of the title's TEST stack: a blank row and column, then T, E, S, T in
+    the font, 9x33) as 21 rows and 12, and the missile (11x27 solid) as 21
+    rows and 6."""
+    rows = [0] + [font[(ord(c) - 32) * 8 + r] for c in "TEST" for r in range(8)]
+    target = [bytes([g >> 1, (g & 1) << 7, 0]) for g in rows]
+    missile = [bytes([0xFF, 0xE0, 0])] * 27
+
+    def sprite(lines):
+        return b"".join(lines).ljust(64, b"\0")
+    return (sprite(target[:21]) + sprite(target[21:]) + sprite(missile[:21])
+            + sprite(missile[21:]))
+
+
 def build_library():
     """Assemble mathlib.s and pack it with charset A and the art steps into
     one image from LIB_START. Returns (image, {segment: (start, end)},
@@ -71,16 +101,23 @@ def build_library():
         raise SystemExit(f"mathlib.s starts at ${origin:04X}, not ${LIB_START:04X}")
     if origin + len(code) > CHARSET_A:
         raise SystemExit(f"mathlib.s runs into charset A at ${CHARSET_A:04X}")
-    if symbols["ARTDAT"] != ART_DATA or symbols["SOLID"] != art.SOLID:
-        raise SystemExit("mathlib.s and tools/art.py disagree on ARTDAT or SOLID")
-    charset, screens, steps, codes_used = art.build(convert_font(CGA_FONT))
+    if (symbols["ARTDAT"], symbols["SPRDAT"], symbols["TRAIL"], symbols["SOLID"]) \
+            != (ART_DATA, SPRITE_DATA, TRAIL, art.SOLID):
+        raise SystemExit("mathlib.s and the build disagree on ARTDAT, SPRDAT, TRAIL or SOLID")
+    font = convert_font(CGA_FONT)
+    charset, screens, steps, codes_used = art.build(font)
+    if codes_used > TRAIL:
+        raise SystemExit(f"line art runs into the trail's characters at code {TRAIL}")
+    charset = charset[:TRAIL * 8] + trail_glyphs()
+    sprites = sprite_images(font)
     data = art.encode(steps)
     if ART_DATA + len(data) > DATA_END:
         raise SystemExit("art data runs past $BFFF")
     image = (code + bytes(CHARSET_A - LIB_START - len(code)) + charset
-             + bytes(ART_DATA - CHARSET_A - len(charset)) + data)
+             + sprites + data)
     spans = {"code": (origin, origin + len(code) - 1),
              "charset A": (CHARSET_A, CHARSET_A + len(charset) - 1),
+             "sprites": (SPRITE_DATA, SPRITE_DATA + len(sprites) - 1),
              "art steps": (ART_DATA, ART_DATA + len(data) - 1)}
     return image, spans, screens, codes_used
 
@@ -132,7 +169,7 @@ def main():
 
     for name, (start, end) in spans.items():
         print(f"  {name:9} ${start:04X}-${end:04X} ({end - start + 1} bytes)")
-    print(f"  charset A uses {codes_used} of 256 codes")
+    print(f"  charset A uses {codes_used} codes for text and art, {256 - TRAIL} for the trail")
     print("  art steps: " + ", ".join(f"{n} {ids[0]}" + (f"-{ids[-1]}" if len(ids) > 1 else "")
                                      for n, ids in screens.items()))
     for name, program in (("MATHTEST", game), ("CHARTEST", chartest), ("ARTTEST", arttest)):

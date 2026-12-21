@@ -2,13 +2,15 @@
 
 A plan for porting [Version 1](../MATH1) to the C64.
 
-**Progress:** steps 1-3 of [Order of work](#order-of-work) are done:
+**Progress:** steps 1-4 of [Order of work](#order-of-work) are done:
 the build tools; charset A with the font and every screen's line art;
-MATHLIB's init, text, fill, art and wait routines with the raster interrupt;
-and `mathtest.bas` with all of its still screens. The game runs from the
-loading bar through the title, options, questions, passed, goal, demonstration
-and quit screens, in VICE on PAL and NTSC; a placeholder on the TEST screen
-takes H for a hit and M for a miss until step 4 brings the sprites. Two test
+MATHLIB's init, text, fill, art, wait, sprite and game-frame routines with
+the raster interrupt; and `mathtest.bas`, which plays the whole game in VICE
+on PAL and NTSC: the title's missile flashing on the pad and lifting off,
+the options, questions, the TEST target and missile with its trail, hits,
+misses, the passed, goal, demonstration and quit screens. Still to come: the
+top strip with the starbursts and the trail's top 8 rows (step 5) and sound
+(step 6). Two test
 programs are also on the disk: `CHARTEST` (the character set) and `ARTTEST`
 (each screen's line art and text, and the split's timing).
 `python3 tools/build.py` makes `Math1_C64.d64`.
@@ -97,8 +99,8 @@ screen-code mapping doesn't matter; `PRINT` isn't used for game text.
 | 0-94 | Font from `SMCHARST.DAT`, ASCII 32-126, all 8 columns (the font only uses colors 0 and 3, so it converts to one bit per pixel) | 95 |
 | 95 | Solid block (hi-res `$FF`, colored by color RAM) | 1 |
 | 96-202 | Line art of every screen: borders, the logo, the options screen's boxes, markers and lines, the title's blocks and launch pad (`tools/art.py`) | 107 |
-| | Missile trail (step 4): two column shapes, each full height and 7 partial heights | 16 |
-| | **Total** | **219 of 256** |
+| 224-255 | Missile trail: the two columns under the game's missile (x 162-172) and the title's (x 155-165), each full height and with 1-7 rows blank at the top (`tools/build.py`) | 32 |
+| | **Total** | **235 of 256** |
 
 **Line art from the IBM's own commands.** `tools/art.py` holds each screen's
 `LINE` commands from `MATH.BAS` (with the snapping above) as a list of steps
@@ -218,13 +220,17 @@ the window is clear.
 | Sprite | What | Notes |
 |---|---|---|
 | Target (two sprites) | "TEST", 9x33, one letter above another: 21 rows plus 12 | White. X = L + 24, Y = 1 + 50; X over 255 sets `$D010` |
-| Missile | 11x27 solid block | One sprite, 11x14, Y-expanded to 28 rows. Flashes red and green each frame by writing its color register, as `PSET`/`PRESET` did |
+| Missile (two sprites) | 11x27 solid block: 21 rows plus 6 | X = 162 + 24 (155 + 24 on the title), Y = BY + 50. Flashes red and green each frame by writing its color registers, as `PSET`/`PRESET` did. (One sprite Y-expanded would be 28 rows and cover the launch pad's line.) |
 
-The missile trail isn't a sprite: it's characters (rows 9-24) and window
-pixels (rows 1-8), red, below the missile, as the IBM's `PSET`/`PRESET`
-order leaves it. The hit test stays on coordinates (`BY < 18`,
-`155 < L < 175`). A small ML routine moves a sprite (`SYS`, below) so the
-game loop doesn't spend BASIC time on `$D010`.
+Sprites 0-3 point at `$8400-$85FF`; init copies the images there from
+MATHLIB's data (`$A800`), which the build makes from the font's T, E, S, T
+(the IBM's `GET` of the title's TEST stack, with its blank row and column).
+
+The missile trail isn't a sprite: it's red characters in rows 9-24, from the
+missile's bottom (`BY + 27`) down, as the IBM's `PSET`/`PRESET` order leaves
+it; rows 1-8 get window pixels in step 5. The hit test stays on coordinates
+(`BY < 18`, `155 < L < 175`). `SYS GF,L,BY` moves all four sprites, flips the
+missile's color and draws the trail, so BASIC spends no time on `$D010`.
 
 ## Sound
 
@@ -268,8 +274,14 @@ game loop doesn't spend BASIC time on `$D010`.
 - Keep the Apple port's conventions: an IBM `FOR D = 1 TO N` delay is about
   N milliseconds; the answer timer gives 1 second a count when fast and 2
   when slow.
-- The game loop: pace each of the IBM's three frames per target step to whole
-  frames (start at 2 jiffies and tune by playing).
+- The game loop: `SYS GF` starts each of the IBM's three frames per target
+  step on a frame tick, 12/300 second after the last (location 36916): 2
+  frames on PAL, 2 or 3 on NTSC, 25 game frames a second on both. Sprites
+  then move in the bottom border, unseen. Measured in VICE: the game, title
+  and demo loops hold that pace (2.0-2.1 frames on PAL, 2.3-2.5 on NTSC). The
+  BASIC between frames must stay under about a frame: `GOSUB 30` (`GET` and
+  its string work) every frame took two, so the loops `PEEK` the keyboard
+  buffer first and only `GET` when a key is there. Tune 36916 by playing.
 - Start from the Apple port's play-tested pace: the fired missile climbs 5
   pixels a frame (`MS`, the IBM's was 3); on the title it sits on the pad
   for about 10 seconds, flashing every quarter second, then rises 4 pixels a
@@ -289,13 +301,13 @@ The VIC uses bank 2 (`$8000-$BFFF`): `POKE 56576,(PEEK(56576) AND 252) OR 1`.
 | `$8000-$83E7` | Screen; sprite pointers at `$83F8-$83FF` (`POKE 648,128` points the KERNAL at it) |
 | `$8400-$85FF` | Sprite images |
 | `$8800-$8FFF` | Charset B (`$D018` = `$02`) |
-| `$9000-$9FFF` | MATHLIB code (990 bytes so far). The CPU sees RAM here; the VIC sees the character ROM, which it never shows in this layout |
+| `$9000-$9FFF` | MATHLIB code (1445 bytes so far). The CPU sees RAM here; the VIC sees the character ROM, which it never shows in this layout |
 | `$A000-$A7FF` | Charset A (`$D018` = `$08`), in RAM under BASIC ROM. It's loaded there and never read back by the CPU |
-| `$A800-$BFFF` | MATHLIB data, in RAM under BASIC ROM: the art steps (`$A800`, 1.4 KB) and later the tunes. MATHLIB switches BASIC ROM out while it reads them (bit 0 of location 1); the interrupt only uses the KERNAL and MATHLIB, so it's safe meanwhile |
+| `$A800-$BFFF` | MATHLIB data, in RAM under BASIC ROM: the sprite images (`$A800`, 256 bytes), the art steps (`$A900`, 1.4 KB) and later the tunes. MATHLIB switches BASIC ROM out while it reads them (bit 0 of location 1); the interrupt only uses the KERNAL and MATHLIB, so it's safe meanwhile |
 | `$C000-$CFFF` | Free |
 
 `MATHLIB` is one file loaded from `$9000` to the end of its data (now
-`$AD86`, 30 blocks). The game loads it itself in
+`$AE86`, 31 blocks). The game loads it itself in
 its first line with the usual idiom,
 `1 IF LD = 0 THEN LD = 1: LOAD "MATHLIB",8,1`: a `LOAD` from a running
 program restarts it from the top with variables kept. MEMTOP must drop to
@@ -330,9 +342,9 @@ number. Keep the Apple's names where the routine is the same (`PS` text,
 | `SYS 36879,T` | `WT` | Wait T hundredths of a second, or until a key is waiting (`$C6`). It counts frames: 6/300 s each on PAL, 5/300 on NTSC, set by init from location `$02A6`. Done |
 | `SYS 36882` | `WO` | Go on with the last wait for the time it has left, after a key that doesn't end it (the answer timer reads a wrong digit and keeps counting, as the IBM does). Done |
 | Split `screen` | | Enter the strip for the title or TEST screen, or leave it (see above) |
+| `SYS 36885,X,YB,M` | `GS` | Sprites: pointers and colors for the target (0-1) and missile (2-3), the missile at IBM x X (162 in the game, 155 on the title) with its trail down to IBM y YB, then `$D015` = M (15 game, 12 title). Done |
+| `SYS 36888,L,BY` | `GF` | Game frame: wait for the next frame tick (above), then the target to IBM x L, the missile to IBM y BY, its color flipped, its trail drawn down from BY + 27. Done; the trail's rows 1-8 come in step 5 |
 | Line `X0,Y0,X1,Y1,pattern` | | Bresenham in fat pixels, into the window |
-| Trail `X,Ytop,Ybottom` | | Missile trail: characters in rows 9-24, window pixels in rows 1-8 |
-| Sprite `N,X,Y` | | Move a sprite, handling `$D010` |
 | Sound `F,D` / Tune `N` / Click | SID, foreground and background |
 
 The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
@@ -344,6 +356,7 @@ The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
 | 36913 (`$9031`) | `$D018` for rows 0-8, written every frame |
 | 36914 (`$9032`) | `$D018` for rows 9-24; equal to 36913 while the split is off |
 | 36915 (`$9033`) | Frame counter, one count a frame |
+| 36916 (`$9034`) | Length of a game frame for `GF`, in 1/300 second (12) |
 
 ## IBM to C64
 
@@ -356,7 +369,7 @@ The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
 | `LINE ... ,B` and other line art | Art steps, `SYS AR,N`: the IBM's commands drawn at build time and cut into characters |
 | Logo, lines 190-270 and `GET`/`PUT ... LG` | Hi-res characters in A, part of the art steps; on the title (step 5), B's static codes and window |
 | `PUT ... ,T,XOR` (target) | Two sprites |
-| `PUT ... ,BM` (missile) | Y-expanded sprite, color flashing; trail in characters and window |
+| `PUT ... ,BM` (missile) | Two sprites, color flashing; trail in characters and window |
 | Starburst lines | Line `SYS` into the window, under the raster split |
 | `CIRCLE` | Left out |
 | `COLOR C` flashes (3010-3030) | `$D021` |
@@ -381,7 +394,7 @@ Python 3 only, as for the Apple port: `python3 tools/build.py` writes
 | Font conversion | Done: `convert_font` in `tools/build.py`, all 8 columns, code = ASCII - 32 |
 | `tools/cbmbasic.py` | Done: BASIC V2 tokenizer, following the ROM's rules (spaces kept, keywords found inside names); `detokenize` lists a program back and checks its line links |
 | `tools/d64.py` | Done: D64 writer, and a reader the build uses to check the image. `c1541 -validate` passes |
-| `tools/art.py` | Done: each screen's line art from the IBM's `LINE` commands, as charset A codes and MATHLIB's art steps (see "Charset A"). Still to do: the trail characters (step 4) and the title strip (step 5) |
+| `tools/art.py` | Done: each screen's line art from the IBM's `LINE` commands, as charset A codes and MATHLIB's art steps (see "Charset A"); `tools/build.py` adds the trail characters and the sprite images. Still to do: the title strip (step 5) |
 | `tunes.py` | To do: turns the four `PLAY` strings into MATHLIB's note tables, PAL and NTSC |
 | Name check | Done: `cbmbasic.variables` lists a program's variables; the build stops on two names BASIC would take as one (`TR` and `TRY`) or a name starting with the reserved `TI` or `ST` |
 
@@ -417,6 +430,10 @@ off` gives real time after a warped load. Wait until the program reaches its
 key loop before typing: the screens flush the buffer (`POKE KB,0`) once they're
 drawn, so a key typed while one draws is lost, as on the real machine. The
 emulator runs on between connections, so do a timed sequence in one session.
+Turn warp off as soon as the program is past its loader (`m 0039 003a` gives
+65280 in direct mode, before `RUN`), or warp runs through the title's 10
+seconds before a poll sees it. The monitor stops the emulator while it
+answers, so measure speeds against `TI` (`m 00a0 00a2`), not the wall clock.
 
 `ARTTEST` keys: 1-8 show the title, options, question, TEST ground, passed,
 goal (cycling its border), demonstration and quit screens; 9 is the split
@@ -432,7 +449,7 @@ test; any key returns to the menu, which shows the frame counter; <- quits.
    Done: `mathtest.bas`, with stubs for the sound (step 6) and a TEST
    placeholder (step 4).
 4. Sprites and the game loop: target, missile, trail in rows 9-24, timing,
-   keys.
+   keys. Done.
 5. The split: TEST screen first (empty strip, burst, "Missed!"), then the
    title (logo, author line, TEST stacks).
 6. Sound: SID, `PLAY` tables, background tunes.
