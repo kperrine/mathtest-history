@@ -240,7 +240,9 @@ game loop doesn't spend BASIC time on `$D010`.
   tunes wait until they finish.
 - A key pressed during a tune stops it after the current note and is left
   for the screen to act on, as on the Apple port. On the hit screen ("MATHTEST
-  passed!") the tune plays once, and any key continues.
+  passed!") the tune plays once, and any key continues. It starts once the
+  screen is drawn: the C64 draws it in a moment, so this sounds the same as
+  the IBM, whose tune played in the background while it drew.
 - `SOUND 0,...` clicks: a frame of noise on voice 3.
 
 ## Keyboard
@@ -485,3 +487,5 @@ written, that the C64 takes too (most come with its BASIC):
   adds "The Apple II Version" (`GOSUB 9000` row 6, column 13).
 - Both PAL and NTSC are supported: delays, the game's pace, the split's cycle
   timing and SID frequencies all read the PAL flag at `$02A6`.
+- The hit screen's tune starts once the screen is drawn (it draws fast
+  enough that this matches the IBM's background tune).
