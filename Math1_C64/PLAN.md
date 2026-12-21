@@ -1,6 +1,12 @@
 # Mathtest 1 for the Commodore 64: port plan
 
-A plan for porting [Version 1](../MATH1) to the C64. Nothing is built yet.
+A plan for porting [Version 1](../MATH1) to the C64.
+
+**Progress:** step 1 of [Order of work](#order-of-work) is done: the build
+tools, the font as charset A, and `CHARTEST`, which shows the character set
+and has been run in VICE on PAL and NTSC. `python3 tools/build.py` makes
+`Math1_C64.d64`.
+
 The [Apple II port](../Math1_Apple2) is the model for tools, conventions and
 this document's layout.
 
@@ -276,19 +282,36 @@ at `$9000` keeps the addresses fixed.
 
 ## Build
 
-Python 3 only, as for the Apple port. Output: `Math1_C64.d64` holding
-`MATHTEST` (first, so autostart finds it) and `MATHLIB`.
+Python 3 only, as for the Apple port: `python3 tools/build.py` writes
+`Math1_C64.d64`. It now holds `CHARTEST` and `MATHLIB`; `MATHTEST` will go
+first, so autostart finds it.
 
 | Tool | Status |
 |---|---|
-| `asm6502.py` | Reuse from `../Math1_Apple2/tools` |
-| Font conversion | Adapt `convert_font` from the Apple `build.py`: keep all 8 columns, ASCII order from code 0 |
-| `cbmbasic.py` | New: BASIC V2 tokenizer (`$0801` load address, line links, keyword tokens `$80-$CB`) |
-| `d64.py` | New: D64 image writer (35 tracks, BAM at 18/0, directory from 18/1) |
-| `charsets.py` | New: renders charset A's logo, border, line and trail pieces, and the title strip's window and static codes, from the IBM coordinates |
+| `asm6502.py` | Done: the Apple port's, imported from `../Math1_Apple2/tools` |
+| Font conversion | Done: `convert_font` in `tools/build.py`, all 8 columns, code = ASCII - 32 |
+| `tools/cbmbasic.py` | Done: BASIC V2 tokenizer, following the ROM's rules (spaces kept, keywords found inside names); `detokenize` lists a program back and checks its line links |
+| `tools/d64.py` | Done: D64 writer, and a reader the build uses to check the image. `c1541 -validate` passes |
+| `charsets.py` | To do: renders charset A's logo, border, line and trail pieces, and the title strip's window and static codes, from the IBM coordinates |
 
-Run in VICE: `x64sc -autostart Math1_C64.d64`, and test both `-pal` and
-`-ntsc`.
+Source rules for the tokenizer: keywords and variable names in uppercase;
+text in quotes, after `REM` and after `DATA` is stored as written, so
+strings keep ASCII lowercase for MATHLIB's text, which draws ASCII.
+
+### Testing in VICE
+
+`brew install vice` gives `x64sc`, `c1541` and `petcat`. To run a build
+and save a screenshot without touching it:
+
+    x64sc -default -pal -warp -limitcycles 40000000 \
+          -exitscreenshot shot.png -autostart Math1_C64.d64
+
+Use `-ntsc` for NTSC. To type into a program, attach the disk and use the
+keyboard buffer instead of autostart. Keys go in lowercase (uppercase types
+shifted keys), `\n` is RETURN and `_` is the <- key:
+
+    x64sc -default -ntsc -warp -limitcycles 60000000 -exitscreenshot shot.png \
+          -8 Math1_C64.d64 -keybuf 'load"chartest",8\nrun\na'
 
 ## Order of work
 

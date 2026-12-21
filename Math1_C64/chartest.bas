@@ -1,0 +1,23 @@
+10 REM MATHTEST C64 CHARACTER SET TEST
+11 REM LOADS MATHLIB, SHOWS CHARSET A (THE MATHTEST FONT) IN WHITE TEXT
+12 REM CELLS AND MULTICOLOR CELLS, AND THE KEY CODES GET RETURNS.
+20 IF LD = 0 THEN LD = 1: LOAD "MATHLIB",8,1
+25 REM KEEP STRINGS BELOW $8000, WHERE THE VIDEO BANK STARTS
+30 POKE 55,0: POKE 56,128: CLR
+40 SYS 36864: SC = 32768: CR = 55296: CO = 1
+50 R = 1: C = 7: S$ = "Mathtest C64 character set": GOSUB 900
+60 FOR K = 0 TO 2: FOR I = 0 TO 31: L = K * 32 + I: IF L < 95 THEN POKE SC + (4 + K * 2) * 40 + 4 + I,L
+70 NEXT I,K
+80 R = 11: C = 4: S$ = "White,": GOSUB 900: C = 11: CO = 5: S$ = "green,": GOSUB 900
+85 C = 18: CO = 2: S$ = "red text cells": GOSUB 900: CO = 1
+90 R = 13: C = 4: S$ = "Multicolor cells (fat pixels):": GOSUB 900
+95 R = 14: C = 4: CO = 10: S$ = "ABC xyz 0123 #$%&": GOSUB 900: CO = 1
+100 R = 16: C = 4: S$ = "Video: NTSC": IF PEEK(678) THEN S$ = "Video: PAL "
+105 GOSUB 900
+110 R = 18: C = 4: S$ = "8 x 7 = 56": GOSUB 900
+120 R = 22: C = 4: S$ = "Any key shows its code; <- quits": GOSUB 900
+130 GET K$: IF K$ = "" THEN 130
+140 IF K$ = CHR$(95) THEN SYS 36867: END
+150 R = 20: C = 4: S$ = "Key code" + STR$(ASC(K$)) + "  ": GOSUB 900: GOTO 130
+890 REM TEXT S$ AT ROW R, COLUMN C (FROM 0) IN COLOR CO. CODE = ASCII - 32
+900 P = R * 40 + C: FOR I = 1 TO LEN(S$): POKE SC + P,ASC(MID$(S$,I,1)) - 32: POKE CR + P,CO: P = P + 1: NEXT I: RETURN
