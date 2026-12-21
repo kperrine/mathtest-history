@@ -32,7 +32,7 @@
 ;   SYS 36888,L,BY      Game frame: wait for the next frame tick (location
 ;                       36916), then put the target at IBM x L and the missile
 ;                       at IBM y BY, flip the missile between red and green,
-;                       and draw its trail in rows 9-24 from BY + 27 down
+;                       and draw its trail from BY + 27 down
 ;
 ; Locations BASIC may read or set:
 ;   36912 ($9030)  text color for SYS 36870 (C64 color RAM value)
@@ -704,7 +704,7 @@ FRMSB:  STA MSIGX
         LDA MISCOL,X
         STA SP0COL+2
         STA SP0COL+3
-        ; The trail: from BY + 27 down to row TRBOT, in rows 9 and below.
+        ; The trail: from BY + 27 down to row TRBOT.
         CLC
         LDA BYV
         ADC #27
@@ -719,14 +719,7 @@ FRTOP:  STA ROW
         LDA TOP
         AND #7
         STA CODE        ; blank rows at the top of the first cell
-        LDA ROW
-        CMP #9
-        BCS FRCOL
-        LDA #9          ; rows 1-8 are the strip's (step 5)
-        STA ROW
-        LDA #0
-        STA CODE
-FRCOL:  LDA TRCOL
+        LDA TRCOL       ; (step 5: rows 1-8 in the window when split)
         STA COL
 FRROW:  LDA ROW
         JSR SETPTR      ; (uses X)

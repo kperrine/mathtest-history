@@ -226,9 +226,11 @@ Sprites 0-3 point at `$8400-$85FF`; init copies the images there from
 MATHLIB's data (`$A800`), which the build makes from the font's T, E, S, T
 (the IBM's `GET` of the title's TEST stack, with its blank row and column).
 
-The missile trail isn't a sprite: it's red characters in rows 9-24, from the
-missile's bottom (`BY + 27`) down, as the IBM's `PSET`/`PRESET` order leaves
-it; rows 1-8 get window pixels in step 5. The hit test stays on coordinates
+The missile trail isn't a sprite: it's red characters from the missile's
+bottom (`BY + 27`) down, as the IBM's `PSET`/`PRESET` order leaves it. For
+now the characters run up into rows 1-8 as well; with the split (step 5)
+those rows get window pixels instead, which also keeps the parts of the
+title's letters beside the trail. The hit test stays on coordinates
 (`BY < 18`, `155 < L < 175`). `SYS GF,L,BY` moves all four sprites, flips the
 missile's color and draws the trail, so BASIC spends no time on `$D010`.
 
@@ -284,8 +286,9 @@ missile's color and draws the trail, so BASIC spends no time on `$D010`.
   buffer first and only `GET` when a key is there. Tune 36916 by playing.
 - Start from the Apple port's play-tested pace: the fired missile climbs 5
   pixels a frame (`MS`, the IBM's was 3); on the title it sits on the pad
-  for about 10 seconds, flashing every quarter second, then rises 4 pixels a
-  frame; the pause after "Correct!" is 0.8 seconds. The Apple's limit of
+  for about 10 seconds (250 game frames), flashing red and green every frame
+  as the IBM's loop did (the Apple flashed every quarter second; changed in
+  play-testing), then rises 4 pixels a frame; the pause after "Correct!" is 0.8 seconds. The Apple's limit of
   `MS` <= 6 came from its page flipping and doesn't apply here.
 - A miss comes one step higher than on the IBM (`BY > 9 - MS`), as on the
   Apple port.
@@ -343,7 +346,7 @@ number. Keep the Apple's names where the routine is the same (`PS` text,
 | `SYS 36882` | `WO` | Go on with the last wait for the time it has left, after a key that doesn't end it (the answer timer reads a wrong digit and keeps counting, as the IBM does). Done |
 | Split `screen` | | Enter the strip for the title or TEST screen, or leave it (see above) |
 | `SYS 36885,X,YB,M` | `GS` | Sprites: pointers and colors for the target (0-1) and missile (2-3), the missile at IBM x X (162 in the game, 155 on the title) with its trail down to IBM y YB, then `$D015` = M (15 game, 12 title). Done |
-| `SYS 36888,L,BY` | `GF` | Game frame: wait for the next frame tick (above), then the target to IBM x L, the missile to IBM y BY, its color flipped, its trail drawn down from BY + 27. Done; the trail's rows 1-8 come in step 5 |
+| `SYS 36888,L,BY` | `GF` | Game frame: wait for the next frame tick (above), then the target to IBM x L, the missile to IBM y BY, its color flipped, its trail drawn down from BY + 27. Done; under the split, the trail's rows 1-8 go into the window (step 5) |
 | Line `X0,Y0,X1,Y1,pattern` | | Bresenham in fat pixels, into the window |
 | Sound `F,D` / Tune `N` / Click | SID, foreground and background |
 
@@ -409,6 +412,12 @@ and save a screenshot without touching it:
 
     x64sc -default -pal -warp -limitcycles 40000000 \
           -exitscreenshot shot.png -autostart Math1_C64.d64
+
+To play it at normal speed with quick disk loading, turn the drive's
+hardware emulation off and VICE's own disk device on (without
+`-trapdevice8`, the game's `LOAD "MATHLIB"` says DEVICE NOT PRESENT):
+
+    x64sc -default -pal +drive8truedrive -trapdevice8 -autostart Math1_C64.d64
 
 Use `-ntsc` for NTSC. To type into a program, attach the disk and use the
 keyboard buffer instead of autostart. Keys go in lowercase (uppercase types
