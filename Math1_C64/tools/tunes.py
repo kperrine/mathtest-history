@@ -1,0 +1,111 @@
+"""The IBM version's PLAY tunes and SOUND effects as MATHLIB's note table.
+
+GW-BASIC's PLAY, as the four tunes use it: tempo 120 (a quarter note is half
+a second), notes A-G with - for flat, a length after a note (1/n of a whole
+note), O and < > for octaves (octave 3 starts at middle C), MN (a note
+sounds 7/8 of its length), ML (all of it), MS (3/4), and MF/MB (the program
+waits for the tune, or goes on while it plays). SOUND F,D is a tone of F
+hertz for D clock ticks (18.2 a second).
+
+The table (tunes.bin, included by mathlib.s at TUNES):
+  8 bytes   first note of entries 1-8 (note numbers count from 0)
+  8 bytes   end of each entry (the number of the note after its last)
+  8 bytes   1 if the program waits for the entry (MF), 0 if not (MB)
+  notes     8 bytes each: SID frequency for PAL (lo, hi), for NTSC (lo, hi),
+            time on, then time off, in 1/300 second (lo, hi each)
+Entries 1-4 are the tunes (GOSUB 60), 5-8 the effects (GOSUB 50, SE 1-4).
+"""
+
+import re
+
+TUNES = [
+    "mfo2mnc4d14e-6c4",                       # 1: new game (1120)
+    "mbmlo3c16d16e16g6e16g8",                 # 2, 3: a hit (1760, 1765)
+    "mbmlo3c8<b16>c8e8d<b8>c8",
+    "o3mfml<g8>c4<g8>c4d4g2msf8e8d8c8c4",     # 4: the goal (3060)
+]
+EFFECTS = [(700, 5), (37, 14), (37, 4), (37, 8)]  # SE 1-4: 1440, 1345, 1605, 1630
+
+PAL_CLOCK = 985248
+NTSC_CLOCK = 1022727
+SEMITONE = {"c": -9, "d": -7, "e": -5, "f": -4, "g": -2, "a": 0, "b": 2}
+
+
+def parse(play):
+    """PLAY string -> (wait, [(hertz, seconds on, seconds off)])."""
+    octave, length, style, wait = 4, 4, 7 / 8, True
+    notes = []
+    i, s = 0, play.lower()
+    while i < len(s):
+        c = s[i]
+        i += 1
+        if c == "m":
+            m = s[i]
+            i += 1
+            if m in "nls":
+                style = {"n": 7 / 8, "l": 1.0, "s": 3 / 4}[m]
+            elif m in "fb":
+                wait = m == "f"
+            else:
+                raise ValueError(f"unknown M{m} in {play}")
+            continue
+        number = re.match(r"\d*", s[i:]).group()
+        if c in "<>":
+            octave += 1 if c == ">" else -1
+        elif c == "o":
+            octave = int(number)
+            i += len(number)
+        elif c == "l":
+            length = int(number)
+            i += len(number)
+        elif c in SEMITONE:
+            half = SEMITONE[c]
+            if i < len(s) and s[i] in "-+#":
+                half += -1 if s[i] == "-" else 1
+                i += 1
+            number = re.match(r"\d*", s[i:]).group()
+            i += len(number)
+            n = int(number) if number else length
+            hertz = 440 * 2 ** ((octave - 3) + half / 12)
+            seconds = 2.0 / n  # a whole note is 4 beats at tempo 120
+            notes.append((hertz, seconds * style, seconds * (1 - style)))
+        else:
+            raise ValueError(f"unknown {c!r} in {play}")
+    return wait, notes
+
+
+def sid(hertz, clock):
+    value = round(hertz * 16777216 / clock)
+    if not 0 < value < 65536:
+        raise ValueError(f"{hertz} Hz is out of the SID's range")
+    return value
+
+
+def ticks(seconds):
+    return round(seconds * 300)
+
+
+def table():
+    """The bytes of tunes.bin, and a summary of each entry for the build."""
+    entries = [parse(p) for p in TUNES]
+    entries += [(True, [(f, d / 18.2, 0.0)]) for f, d in EFFECTS]
+    starts, ends, waits, body, summary = [], [], [], bytearray(), []
+    for wait, notes in entries:
+        starts.append(len(body) // 8)
+        for hertz, on, off in notes:
+            for value in (sid(hertz, PAL_CLOCK), sid(hertz, NTSC_CLOCK), ticks(on), ticks(off)):
+                body += value.to_bytes(2, "little")
+        ends.append(len(body) // 8)
+        waits.append(1 if wait else 0)
+        summary.append((len(notes), sum(on + off for _, on, off in notes), wait))
+    if len(body) > 256:
+        raise ValueError("the note table is over 256 bytes")
+    return bytes(starts + ends + waits) + bytes(body), summary
+
+
+if __name__ == "__main__":
+    for play in TUNES:
+        wait, notes = parse(play)
+        print(play, "waits" if wait else "background")
+        for hertz, on, off in notes:
+            print(f"   {hertz:7.2f} Hz  on {on:.3f} s  off {off:.3f} s")

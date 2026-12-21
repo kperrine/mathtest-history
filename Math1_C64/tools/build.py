@@ -8,7 +8,8 @@ The disk holds:
   MATHTEST  the game (mathtest.bas); first, so autostart runs it
   CHARTEST  character set test (chartest.bas)
   ARTTEST   line art and text test (arttest.bas)
-  MATHLIB   machine language at $9000, charset A at $A000, sprites at $A800,
+  SNDTEST   sound test: the tunes, effects and click (sndtest.bas)
+  MATHLIB   machine language and the tunes at $9000, charset A at $A000, sprites at $A800,
             art steps at $A900
 
 The 6502 assembler is the Apple II port's: ../Math1_Apple2/tools/asm6502.py.
@@ -27,6 +28,7 @@ import art  # noqa: E402
 import asm6502  # noqa: E402
 import cbmbasic  # noqa: E402
 import d64  # noqa: E402
+import tunes  # noqa: E402
 
 CGA_FONT = os.path.join(HERE, "..", "MATH1", "SMCHARST.DAT")
 
@@ -96,6 +98,10 @@ def build_library():
     """Assemble mathlib.s and pack it with charset A and the art steps into
     one image from LIB_START. Returns (image, {segment: (start, end)},
     {screen: [art step numbers]}, codes used in charset A)."""
+    notes, _ = tunes.table()  # mathlib.s includes build/tunes.bin
+    os.makedirs(os.path.join(HERE, "build"), exist_ok=True)
+    with open(os.path.join(HERE, "build", "tunes.bin"), "wb") as f:
+        f.write(notes)
     origin, code, symbols = asm6502.assemble(os.path.join(HERE, "mathlib.s"))
     if origin != LIB_START:
         raise SystemExit(f"mathlib.s starts at ${origin:04X}, not ${LIB_START:04X}")
@@ -144,9 +150,11 @@ def main():
     game = basic("mathtest.bas")
     chartest = basic("chartest.bas")
     arttest = basic("arttest.bas")
+    sndtest = basic("sndtest.bas")
     files = [("MATHTEST", cbmbasic.prg(game, BASIC_START)),
              ("CHARTEST", cbmbasic.prg(chartest, BASIC_START)),
              ("ARTTEST", cbmbasic.prg(arttest, BASIC_START)),
+             ("SNDTEST", cbmbasic.prg(sndtest, BASIC_START)),
              ("MATHLIB", cbmbasic.prg(library, LIB_START))]
 
     disk = d64.Disk(name="MATHTEST C64", disk_id="64")
@@ -158,7 +166,7 @@ def main():
     if [(n, d) for n, _, d in d64.read(image)] != files:
         raise SystemExit("disk image does not read back as written")
     for name, program in (("mathtest.bas", game), ("chartest.bas", chartest),
-                          ("arttest.bas", arttest)):
+                          ("arttest.bas", arttest), ("sndtest.bas", sndtest)):
         cbmbasic.detokenize(program)  # checks the line links
         _, problems = cbmbasic.variables(program)
         if problems:
@@ -172,7 +180,8 @@ def main():
     print(f"  charset A uses {codes_used} codes for text and art, {256 - TRAIL} for the trail")
     print("  art steps: " + ", ".join(f"{n} {ids[0]}" + (f"-{ids[-1]}" if len(ids) > 1 else "")
                                      for n, ids in screens.items()))
-    for name, program in (("MATHTEST", game), ("CHARTEST", chartest), ("ARTTEST", arttest)):
+    for name, program in (("MATHTEST", game), ("CHARTEST", chartest), ("ARTTEST", arttest),
+                          ("SNDTEST", sndtest)):
         end = BASIC_START + len(program) - 1
         print(f"  {name:9} ${BASIC_START:04X}-${end:04X} ({len(program)} bytes)")
     print(f"Wrote {os.path.relpath(args.output)}")

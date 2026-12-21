@@ -2,16 +2,18 @@
 
 A plan for porting [Version 1](../MATH1) to the C64.
 
-**Progress:** steps 1-5 of [Order of work](#order-of-work) are done:
+**Progress:** steps 1-6 of [Order of work](#order-of-work) are done:
 the build tools; charset A with the font and every screen's line art;
-MATHLIB's init, text, fill, art, wait, sprite, game-frame, split and line
-routines with the raster interrupt; and `mathtest.bas`, which plays the whole
+MATHLIB's init, text, fill, art, wait, sprite, game-frame, split, line and
+sound routines with the raster interrupt; and `mathtest.bas`, which plays the whole
 game in VICE on PAL and NTSC: the title's missile flashing on the pad and
 lifting off, the options, questions, the TEST target and missile with its
 trail, the starbursts in the top strip, hits, misses, the passed, goal,
-demonstration and quit screens. Still to come: sound (step 6). Two test
-programs are also on the disk: `CHARTEST` (the character set) and `ARTTEST`
-(each screen's line art and text, and the split's timing).
+demonstration and quit screens, with the IBM's sound effects, clicks and
+tunes on the SID. Still to come: play-testing and the README (step 7). Three
+test programs are also on the disk: `CHARTEST` (the character set),
+`ARTTEST` (each screen's line art and text, and the split's timing) and
+`SNDTEST` (each tune, effect and the click).
 `python3 tools/build.py` makes `Math1_C64.d64`.
 
 The [Apple II port](../Math1_Apple2) is the model for tools, conventions and
@@ -245,20 +247,32 @@ missile's color and draws the trail, so BASIC spends no time on `$D010`.
 
 - `SOUND F,D`: voice 1, pulse wave at 50% (closest to the PC speaker),
   frequency register = F * 16777216 / clock (985248 Hz on PAL, 1022727 on
-  NTSC), D/18.2 seconds long. Plays in the foreground.
-- `PLAY`: the build turns the four `PLAY` strings into note tables in
-  MATHLIB (a SID frequency and a length in frames for each note, for PAL and
-  for NTSC), which MATHLIB plays from the interrupt. Nothing is parsed at
-  start-up: the Apple port first parsed them in BASIC and it took seconds, so
-  it moved to tables worked out ahead of time (its `DATA` 9520-9561). `MB`
-  tunes play in the background while the game goes on, as on the IBM; `MF`
-  tunes wait until they finish.
+  NTSC), D/18.2 seconds long. Plays in the foreground: `SYS SN,SE` (the
+  Apple's effect numbers: 1 `SOUND 700,5`, 2 `37,14`, 3 `37,4`, 4 `37,8`).
+- `PLAY`: `tools/tunes.py` turns the four `PLAY` strings (tempo 120;
+  `MN` sounds 7/8 of a note, `ML` all of it, `MS` 3/4) and the four effects
+  into one note table, `build/tunes.bin`, which `mathlib.s` includes: for
+  each note a SID frequency for PAL and for NTSC, and its time on and the gap
+  after it in 1/300 second, counted off by the frame as the waits are.
+  Nothing is parsed at start-up: the Apple port first parsed them in BASIC
+  and it took seconds, so it moved to tables worked out ahead of time (its
+  `DATA` 9520-9561). The line-251 interrupt plays the table. `MB` tunes (the
+  two after a hit) play on while the game goes on, as on the IBM; `MF` tunes
+  (the new game's and the goal's) make `SYS PT,TU` wait until they finish.
+  `ML` notes change pitch without releasing the gate, so they run together.
 - A key pressed during a tune stops it after the current note and is left
   for the screen to act on, as on the Apple port. On the hit screen ("MATHTEST
   passed!") the tune plays once, and any key continues. It starts once the
   screen is drawn: the C64 draws it in a moment, so this sounds the same as
   the IBM, whose tune played in the background while it drew.
-- `SOUND 0,...` clicks: a frame of noise on voice 3.
+- `SOUND 0,...` clicks: a frame of noise on voice 3 (`SYS CL`), turned off
+  by the interrupt.
+- Checked in VICE with watchpoints on the SID's frequency and gate
+  registers, logging the cycle count: tune 1's notes and gaps (0.426, 0.060,
+  0.140, 0.020, 0.279, 0.040, 0.439 s against 0.438, 0.062, 0.125, 0.018,
+  0.292, 0.042, 0.438) come within a frame, tune 4 takes 4.47 s (4.5), tune
+  2 1.08 s (1.083). A background tune isn't stopped by a key the program
+  reads straight away, since the player only sees keys still waiting.
 
 ## Keyboard
 
@@ -311,9 +325,9 @@ The VIC uses bank 2 (`$8000-$BFFF`): `POKE 56576,(PEEK(56576) AND 252) OR 1`.
 | `$8000-$83E7` | Screen; sprite pointers at `$83F8-$83FF` (`POKE 648,128` points the KERNAL at it) |
 | `$8400-$85FF` | Sprite images |
 | `$8800-$8FFF` | Charset B (`$D018` = `$02`) |
-| `$9000-$9FFF` | MATHLIB code (2563 bytes so far). The CPU sees RAM here; the VIC sees the character ROM, which it never shows in this layout |
+| `$9000-$9FFF` | MATHLIB code and the note table (3192 bytes). The interrupt reads the table, so it's here rather than under BASIC ROM. The CPU sees RAM here; the VIC sees the character ROM, which it never shows in this layout |
 | `$A000-$A7FF` | Charset A (`$D018` = `$08`), in RAM under BASIC ROM. It's loaded there and never read back by the CPU |
-| `$A800-$BFFF` | MATHLIB data, in RAM under BASIC ROM: the sprite images (`$A800`, 256 bytes), the art steps (`$A900`, 1.4 KB) and later the tunes. MATHLIB switches BASIC ROM out while it reads them (bit 0 of location 1); the interrupt only uses the KERNAL and MATHLIB, so it's safe meanwhile |
+| `$A800-$BFFF` | MATHLIB data, in RAM under BASIC ROM: the sprite images (`$A800`, 256 bytes), the art steps (`$A900`, 1.4 KB). MATHLIB switches BASIC ROM out while it reads them (bit 0 of location 1); the interrupt only uses the KERNAL and MATHLIB, so it's safe meanwhile |
 | `$C000-$C167` | The strip's codes while `SYS SB` makes them |
 | `$C168-$CFFF` | Free |
 
@@ -357,7 +371,9 @@ number. Keep the Apple's names where the routine is the same (`PS` text,
 | `SYS 36885,X,YB,M` | `GS` | Sprites: pointers and colors for the target (0-1) and missile (2-3), the missile at IBM x X (162 in the game, 155 on the title) with its trail down to IBM y YB, then `$D015` = M (15 game, 12 title). Done |
 | `SYS 36888,L,BY` | `GF` | Game frame: wait for the next frame tick (above), then the target to IBM x L, the missile to IBM y BY, its color flipped, its trail drawn down from BY + 27, in the window in rows 1-8 while the split is on. Done |
 | `SYS 36897,X0,Y0,X1,Y1,C` | `LN` | Line: the IBM's `LINE (X0,Y0)-(X1,Y1),C` in fat pixels (Bresenham), into the window, clipped to it. The starbursts (`GOSUB 80`) are 30 of these. Done |
-| Sound `F,D` / Tune `N` / Click | SID, foreground and background |
+| `SYS 36900,N` | `SN` | Sound effect N (1-4), waited for. Done |
+| `SYS 36903,N` | `PT` | Tune N (1-4): 1 and 4 waited for, 2 and 3 in the background; a key waiting stops it after the note. Done |
+| `SYS 36906` | `CL` | Click: a frame of noise on voice 3. Done |
 
 The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
 `PEEK` and `POKE`:
@@ -398,7 +414,7 @@ The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
 
 Python 3 only, as for the Apple port: `python3 tools/build.py` writes
 `Math1_C64.d64`. It holds `MATHTEST` (first, so autostart finds it),
-`CHARTEST`, `ARTTEST` and `MATHLIB`.
+`CHARTEST`, `ARTTEST`, `SNDTEST` and `MATHLIB`.
 
 | Tool | Status |
 |---|---|
@@ -407,7 +423,7 @@ Python 3 only, as for the Apple port: `python3 tools/build.py` writes
 | `tools/cbmbasic.py` | Done: BASIC V2 tokenizer, following the ROM's rules (spaces kept, keywords found inside names); `detokenize` lists a program back and checks its line links |
 | `tools/d64.py` | Done: D64 writer, and a reader the build uses to check the image. `c1541 -validate` passes |
 | `tools/art.py` | Done: each screen's line art from the IBM's `LINE` commands, as charset A codes and MATHLIB's art steps (see "Charset A"); `tools/build.py` adds the trail characters and the sprite images. The strip needs no build work: `SYS SB` makes it from what's on the screen |
-| `tunes.py` | To do: turns the four `PLAY` strings into MATHLIB's note tables, PAL and NTSC |
+| `tools/tunes.py` | Done: the four `PLAY` strings and four `SOUND` effects as MATHLIB's note table, PAL and NTSC (`python3 tools/tunes.py` lists the notes) |
 | Name check | Done: `cbmbasic.variables` lists a program's variables; the build stops on two names BASIC would take as one (`TR` and `TRY`) or a name starting with the reserved `TI` or `ST` |
 
 Source rules for the tokenizer: keywords and variable names in uppercase;
@@ -457,6 +473,10 @@ answers, so measure speeds against `TI` (`m 00a0 00a2`), not the wall clock.
 goal (cycling its border), demonstration and quit screens; 9 is the split
 test; any key returns to the menu, which shows the frame counter; <- quits.
 
+`SNDTEST` keys: 1-4 play the tunes, 5-8 the effects, C clicks; <- quits.
+Load it with `LOAD "SNDTEST",8` and `RUN`, or autostart
+`Math1_C64.d64:sndtest`.
+
 ## Order of work
 
 1. Tools: tokenizer, D64 writer, font conversion. A test program that
@@ -471,7 +491,7 @@ test; any key returns to the menu, which shows the frame counter; <- quits.
 5. The split: TEST screen first (empty strip, burst, "Missed!"), then the
    title (logo, author line, TEST stacks). Done. The burst takes about 1.6
    seconds (30 lines, mostly BASIC's `RND` and argument parsing).
-6. Sound: SID, `PLAY` tables, background tunes.
+6. Sound: SID, `PLAY` tables, background tunes. Done.
 7. Play and tune in VICE on PAL and NTSC; write `README.md` in the Apple
    port's style, replacing this plan, with a "How this port came about"
    section like the Apple README's.

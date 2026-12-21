@@ -41,6 +41,13 @@
 ;   SYS 36897,X0,Y0,X1,Y1,C
 ;                       Line: the IBM's LINE (X0,Y0)-(X1,Y1),C in fat
 ;                       pixels (2 wide), into the window; the rest is cut
+;   SYS 36900,N         Sound effect N (1-4: the IBM's SOUND 700,5; 37,14;
+;                       37,4; 37,8), waiting until it's done
+;   SYS 36903,N         Tune N (1-4, the IBM's PLAY strings): tunes 1 and 4
+;                       (MF) are waited for, 2 and 3 (MB) play on while the
+;                       program goes on. A key that's waiting stops a tune
+;                       after the note playing, and is left for GET
+;   SYS 36906           Click (the IBM's SOUND 0,...): a frame of noise
 ;
 ; Locations BASIC may read or set:
 ;   36912 ($9030)  text color for SYS 36870 (C64 color RAM value)
@@ -109,6 +116,20 @@ IRQMSK  = $D01A         ; interrupt enables
 CI1ICR  = $DC0D         ; CIA 1 interrupt control
 CI2PRA  = $DD00         ; bits 0-1: video bank, inverted
 R6510   = $01           ; bit 0: BASIC ROM in
+SID     = $D400         ; voice 1: tunes and effects; voice 3: clicks
+FRELO1  = SID
+FREHI1  = SID+1
+PWLO1   = SID+2
+PWHI1   = SID+3
+VCREG1  = SID+4         ; $41 pulse with the gate on, $40 off
+ATDCY1  = SID+5
+SUREL1  = SID+6
+FRELO3  = SID+14
+FREHI3  = SID+15
+VCREG3  = SID+18        ; $81 noise with the gate on, $80 off
+ATDCY3  = SID+19
+SUREL3  = SID+20
+SIGVOL  = SID+24        ; volume
 
 ; KERNAL and BASIC ROM
 CINV    = $0314         ; IRQ vector
@@ -152,10 +173,10 @@ LINESW  = 122           ; last pixel line of row 8
         JMP SPLITON     ; 36891
         JMP SPLITOFF    ; 36894
         JMP LINE        ; 36897
-        JMP NONE        ; 36900, and on: reserved for later steps
-        JMP NONE
-        JMP NONE
-        JMP NONE        ; 36909
+        JMP EFFECT      ; 36900
+        JMP TUNE        ; 36903
+        JMP CLICK       ; 36906
+        JMP NONE        ; 36909: reserved
 TXTCOL: .byte WHITE     ; 36912
 TOPCS:  .byte D018_A    ; 36913
 BOTCS:  .byte D018_A    ; 36914
@@ -207,6 +228,13 @@ ERR:    .byte 0
 CNT:    .byte 0
 LASTR:  .byte 0             ; the cell PLOT last made ready
 LASTC:  .byte 0
+PLAYNG: .byte 0             ; 1 while a tune or effect plays
+PIDX:   .byte 0             ; its note playing (a note number)
+PEND:   .byte 0             ; the number after its last note
+PPHASE: .byte 0             ; 1 while the note sounds, 0 in the gap after it
+PLEFT:  .byte 0, 0          ; time left in the note or gap, 1/300 s, signed
+FOFF:   .byte 0             ; 0 on PAL, 2 on NTSC: which frequency to use
+CLICKT: .byte 0             ; frames left in a click
 
 NONE:   RTS
 
@@ -239,9 +267,33 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         CLC
         ADC PALNTS
         STA FRAMET
+        LDA PALNTS      ; NTSC: the second frequency of each note
+        EOR #1
+        ASL A
+        STA FOFF
         LDA #0
         STA SPENA
         STA SPLIT
+        STA PLAYNG
+        STA CLICKT
+        ; SID: voice 1 a 50% pulse, as the PC speaker's square wave, full
+        ; sustain and the fastest attack and release; voice 3 noise.
+        STA PWLO1
+        STA ATDCY1
+        STA ATDCY3
+        STA FRELO3
+        LDA #$08
+        STA PWHI1
+        LDA #$F0
+        STA SUREL1
+        STA SUREL3
+        LDA #$40
+        STA VCREG1
+        STA FREHI3
+        LDA #$80
+        STA VCREG3
+        LDA #$0F
+        STA SIGVOL
         ; Copy the sprite images to $8400, BASIC ROM out while reading.
         LDA R6510
         PHA
@@ -299,6 +351,13 @@ CLRLP:  LDA #0
 
 EXIT:   JSR SPLITOFF
         SEI
+        LDA #0          ; silence
+        STA PLAYNG
+        STA SIGVOL
+        LDA #$40
+        STA VCREG1
+        LDA #$80
+        STA VCREG3
         LDA #0
         STA SPENA
         STA IRQMSK
@@ -366,6 +425,7 @@ IRQBOT: LDA TOPCS       ; rows 0-8 of the next frame
         LDA #LINETOP
         STA RASTER
         INC FRAMES
+        JSR PLAYER
         JMP IRQKEY
 
 ; ---------------------------------------------------------------- Arguments
@@ -1352,6 +1412,135 @@ PLSET:  LDA PY
         ORA TMP
         STA (BPTR),Y
 PLRTS:  RTS
+
+; ---------------------------------------------------------------- Sound
+
+; The player, once a frame from the interrupt.
+PLAYER: LDA CLICKT      ; a click ends after its frame
+        BEQ PLTUNE
+        DEC CLICKT
+        BNE PLTUNE
+        LDA #$80
+        STA VCREG3
+PLTUNE: LDA PLAYNG
+        BEQ PLRET
+        SEC
+        LDA PLEFT
+        SBC FRAMET
+        STA PLEFT
+        LDA PLEFT+1
+        SBC #0
+        STA PLEFT+1
+        BMI PLNEXT
+        ORA PLEFT
+        BNE PLRET       ; still sounding, or still in the gap
+PLNEXT: LDA PPHASE
+        BEQ PLNOTE      ; the gap is over
+        JSR RECX
+        LDA NOTES+6,X   ; the note is over: its gap, if it has one
+        ORA NOTES+7,X
+        BEQ PLNOTE      ; none (legato): straight on, gate still on
+        LDA #$40
+        STA VCREG1
+        LDA #0
+        STA PPHASE
+        CLC
+        LDA PLEFT
+        ADC NOTES+6,X
+        STA PLEFT
+        LDA PLEFT+1
+        ADC NOTES+7,X
+        STA PLEFT+1
+PLRET:  RTS
+PLNOTE: INC PIDX
+        LDA PIDX
+        CMP PEND
+        BCS PLSTOP      ; the last note
+        LDA NDX
+        BNE PLSTOP      ; a key is waiting: stop after the note
+        JMP PLLOAD
+PLSTOP: LDA #0
+        STA PLAYNG
+        LDA #$40
+        STA VCREG1
+        RTS
+
+; X = 8 * PIDX, the note's offset in NOTES.
+RECX:   LDA PIDX
+        ASL A
+        ASL A
+        ASL A
+        TAX
+        RTS
+
+; Sound note PIDX: its frequency, gate on, its time added to PLEFT.
+PLLOAD: JSR RECX
+        TXA
+        CLC
+        ADC FOFF
+        TAY
+        LDA NOTES,Y
+        STA FRELO1
+        LDA NOTES+1,Y
+        STA FREHI1
+        LDA #$41
+        STA VCREG1
+        CLC
+        LDA PLEFT
+        ADC NOTES+4,X
+        STA PLEFT
+        LDA PLEFT+1
+        ADC NOTES+5,X
+        STA PLEFT+1
+        LDA #1
+        STA PPHASE
+        RTS
+
+EFFECT: JSR ARGB        ; 1-4: entries 5-8
+        CLC
+        ADC #4
+        BNE PLAYE
+TUNE:   JSR ARGB        ; 1-4
+PLAYE:  SEC
+        SBC #1
+        AND #7
+        TAX
+        SEI
+        LDA #$40        ; gate off first, so the first note starts afresh
+        STA VCREG1
+        LDA TUNES,X     ; first note
+        STA PIDX
+        LDA TUNES+8,X   ; end
+        STA PEND
+        LDA #0
+        STA PLEFT
+        STA PLEFT+1
+        TXA
+        PHA
+        JSR PLLOAD
+        PLA
+        TAX
+        LDA #1
+        STA PLAYNG
+        CLI
+        LDA TUNES+16,X  ; MF: wait for it
+        BEQ PLGO
+PLWAIT: LDA PLAYNG
+        BNE PLWAIT
+PLGO:   RTS
+
+CLICK:  LDA #$80        ; gate off and on: a fresh burst of noise
+        STA VCREG3
+        LDA #$81
+        STA VCREG3
+        LDA #2          ; off at the second frame tick: one frame or so
+        STA CLICKT
+        RTS
+
+; The note table (tools/tunes.py): first notes, ends and waits for entries
+; 1-8, then 8 bytes a note.
+TUNES:  .incbin "build/tunes.bin"
+NOTES   = TUNES+24
 
 ; ---------------------------------------------------------------- Tables
 
