@@ -160,7 +160,7 @@ variable is also quicker for Applesoft than a number it has to read.
 | `CALL 4096,X1,Y1,X2,Y2,C` | `FI` | Fill a rectangle, corners included, in `HCOLOR` `C` (0-7) |
 | `CALL 4608,N,C` | `SN` | Sound `C` half-waves of `5.02*N+36` cycles each: frequency `510250/(5.02*N+36)` Hz |
 | `CALL 4611,N,C` | `RS` | Rest for as long as `CALL 4608,N,C` would sound |
-| `CALL 4992` | `CH` | The "Correct!" beep, about 0.27 s: two counters, reloaded every $30 and $31 passes, both toggle the speaker, and the two pitches beat against each other. Modeled on the two-voice beeps of other Apple II games |
+| `CALL 4992` | `CH` | The "Correct!" beep, about 0.27 s: two counters, reloaded every $44 and $45 passes, both toggle the speaker, and the two pitches beat against each other. Modeled on the two-voice beeps of other Apple II games |
 | `CALL 4614,T` | `WT`; `WL` = 4617 | Wait `T` hundredths of a second, or until a key is pressed (the key is left to read). `PEEK(4617) + 256 * PEEK(4618)` is the time left |
 | `XDRAW 1 AT X,Y` | | The TEST target, after `POKE 232,0: POKE 233,19` (shape table at `$1300`) |
 

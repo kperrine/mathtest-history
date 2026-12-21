@@ -4,8 +4,8 @@
 ; From Applesoft:
 ;   CALL 4992       Sound the beep, about 0.27 second.
 ;
-; Two counters, one reloaded every $30 passes of the loop and the other
-; every $31, both toggle the speaker. The two slightly different pitches
+; Two counters, one reloaded every $44 passes of the loop and the other
+; every $45, both toggle the speaker. The two slightly different pitches
 ; beat against each other, which gives the beep its thick, rich sound. As
 ; in the routines this is modeled on, passes that toggle take a little
 ; longer than ones that don't; that unevenness is part of the sound.
@@ -22,18 +22,18 @@ LENGTH  = 60            ; times through the 256-pass loop
 CHORUS: LDA #LENGTH
         STA OUTER
         LDY #$FF        ; passes in the first time through
-        LDX #$30        ; voice 1 period
-        LDA #$31        ; voice 2 period, slightly detuned
+        LDX #$44        ; voice 1 period
+        LDA #$45        ; voice 2 period, slightly detuned
         STA C2
 
 TICK:   DEX             ; voice 1
         BNE CHECK2
         BIT SPKR
-        LDX #$30
+        LDX #$44
 CHECK2: DEC C2          ; voice 2
         BNE NEXT
         BIT SPKR
-        LDA #$31
+        LDA #$45
         STA C2
 NEXT:   DEY
         BNE TICK
