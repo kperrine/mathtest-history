@@ -1,4 +1,4 @@
-# Mathtest 1 for the Apple II (work in progress)
+# Mathtest 1 for the Apple II
 
 A port of [Version 1](../MATH1) to the Apple II. The whole game is ported
 to Applesoft: title screen, options, multiplication and division problems,
