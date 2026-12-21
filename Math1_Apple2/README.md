@@ -101,6 +101,8 @@ included. In an emulator, either:
 | `INKEY$` | `GOSUB 30` (keyboard at -16384, uppercased) |
 | `SOUND F,D` / `PLAY` | `CALL SN,N,C` (`CALL 4608`); the `PLAY` tunes were worked out ahead of time into `DATA` lines (9520-9561, each under a remark with its `PLAY` string), and a key pressed during a tune stops it after the current note |
 | `SOUND 0,...` (clicks) | `PEEK(-16336)` |
+| `SOUND 700,5` on "Correct!" | `CALL CH`: a two-voice chorus beep instead, about 818 Hz, the same 0.27 s long |
+| Pause after "Correct!" (`FOR D = 1 TO 1800`) | `CALL WT,80`: a second shorter, 0.8 s |
 | `RANDOMIZE TIMER` | Seeded from how long the sound question waits |
 | `STR$` leading space | Added back where the layout needs it |
 | `CIRCLE`, background color flashes | Left out |
@@ -160,7 +162,7 @@ variable is also quicker for Applesoft than a number it has to read.
 | `CALL 4096,X1,Y1,X2,Y2,C` | `FI` | Fill a rectangle, corners included, in `HCOLOR` `C` (0-7) |
 | `CALL 4608,N,C` | `SN` | Sound `C` half-waves of `5.02*N+36` cycles each: frequency `510250/(5.02*N+36)` Hz |
 | `CALL 4611,N,C` | `RS` | Rest for as long as `CALL 4608,N,C` would sound |
-| `CALL 4992` | `CH` | The "Correct!" beep, about 0.27 s: two counters, reloaded every $44 and $45 passes, both toggle the speaker, and the two pitches beat against each other. Modeled on the two-voice beeps of other Apple II games |
+| `CALL 4992` | `CH` | The "Correct!" beep, about 0.27 s at about 818 Hz: two counters, reloaded every $44 and $45 passes, both toggle the speaker, and the two pitches beat against each other. Modeled on the two-voice beeps of other Apple II games |
 | `CALL 4614,T` | `WT`; `WL` = 4617 | Wait `T` hundredths of a second, or until a key is pressed (the key is left to read). `PEEK(4617) + 256 * PEEK(4618)` is the time left |
 | `XDRAW 1 AT X,Y` | | The TEST target, after `POKE 232,0: POKE 233,19` (shape table at `$1300`) |
 
