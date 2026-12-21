@@ -138,3 +138,59 @@ def detokenize(program, start=0x0801):
             raise ValueError(f"line {number}: link ${link:04X}, next line at ${start + pos:04X}")
         lines.append(f"{number} " + "".join(text))
     return "\n".join(lines)
+
+
+def variables(program):
+    """Find the variable names in a tokenized program (without load address)
+    and the clashes BASIC would make of them. Only the first two letters of
+    a name count, and each type (number, string $, integer %) and arrays
+    have names of their own. Returns ({key: set of names}, [problems]),
+    where key is the name BASIC sees, as first two letters + type + "(" for
+    an array."""
+    names = {}
+    pos = 0
+    while program[pos] or program[pos + 1]:
+        number = int.from_bytes(program[pos + 2:pos + 4], "little")
+        pos += 4
+        end = program.index(0, pos)
+        body = program[pos:end]
+        pos = end + 1
+        i, quoted, data = 0, False, False
+        while i < len(body):
+            b = body[i]
+            if b == 0x22:
+                quoted = not quoted
+            elif quoted:
+                pass
+            elif b == TOK_REM:
+                break
+            elif b == TOK_DATA:
+                data = True
+            elif b == 0x3A:
+                data = False
+            elif data:
+                pass
+            elif 0x41 <= b <= 0x5A and not (i and (0x30 <= body[i - 1] <= 0x39 or body[i - 1] == 0x2E)):
+                j = i
+                while j < len(body) and (0x41 <= body[j] <= 0x5A or 0x30 <= body[j] <= 0x39):
+                    j += 1
+                name = body[i:j].decode("ascii")
+                if j < len(body) and body[j] in b"$%":
+                    name += chr(body[j])
+                    j += 1
+                array = j < len(body) and body[j] == 0x28
+                key = name.rstrip("$%")[:2] + name[-1].strip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") \
+                    + ("(" if array else "")
+                names.setdefault(key, set()).add(name)
+                i = j
+                continue
+            i += 1
+    problems = []
+    for key, found in sorted(names.items()):
+        if len(found) > 1:
+            problems.append(f"{' and '.join(sorted(found))} are the same variable, {key}")
+        for name in found:
+            stem = name.rstrip("$%")
+            if stem[:2] in ("TI", "ST") and len(stem) > 2:
+                problems.append(f"{name} is BASIC's reserved {stem[:2]}")
+    return names, problems

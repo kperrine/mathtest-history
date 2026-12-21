@@ -2,10 +2,12 @@
 
 A plan for porting [Version 1](../MATH1) to the C64.
 
-**Progress:** step 1 of [Order of work](#order-of-work) is done: the build
-tools, the font as charset A, and `CHARTEST`, which shows the character set
-and has been run in VICE on PAL and NTSC. `python3 tools/build.py` makes
-`Math1_C64.d64`.
+**Progress:** steps 1 and 2 of [Order of work](#order-of-work) are done:
+the build tools; charset A with the font and every screen's line art; and
+MATHLIB's init, text, fill and art routines with the raster interrupt. Two
+test programs on the disk have been run in VICE on PAL and NTSC: `CHARTEST`
+(the character set) and `ARTTEST` (each screen's line art and text, and the
+split's timing). `python3 tools/build.py` makes `Math1_C64.d64`.
 
 The [Apple II port](../Math1_Apple2) is the model for tools, conventions and
 this document's layout.
@@ -70,13 +72,13 @@ cell edges, as the Apple port snapped to screen bytes:
   blank characters only.
 - The logo on the options screen moves from y=9 to y=10, so it uses the same
   characters as the logo at y=2 one row lower.
-- One-pixel lines that aren't on a cell edge (thin borders, underlines, the
-  launch pad) become characters from charset A (below).
+- Everything else is drawn where the IBM drew it (below).
 
 In multicolor cells, vertical lines are 2 pixels wide and snap to even X.
 Where the IBM has two 1-pixel vertical lines of different colors side by side
 (x=6 and x=7 on the goal screen), one fat pixel has to show one of them.
-Horizontal lines keep full resolution.
+Horizontal lines keep full resolution, and so does any cell with only one
+color in it.
 
 ### Charset A (the whole screen, or rows 9-24 under the split)
 
@@ -87,12 +89,40 @@ screen-code mapping doesn't matter; `PRINT` isn't used for game text.
 | Codes | What | Count |
 |---|---|---|
 | 0-94 | Font from `SMCHARST.DAT`, ASCII 32-126, all 8 columns (the font only uses colors 0 and 3, so it converts to one bit per pixel) | 95 |
-| | Logo, 16x2 cells, rendered in multicolor from lines 190-270 | 32 |
-| | Thin borders: 8 pieces (4 edges, 4 corners) for each of 7 styles: question/demo-game (white 0-1, red 6), passed (red 0, green 2), demo intro (red 0, green 2, white 4), goal, quit, options outer, options TEST boxes | 56 |
-| | Solid block (hi-res `$FF`, colored by color RAM) | 1 |
-| | One-pixel lines: top line (launch pad, underlines), the double line and blinking square on the options screen, title bands | about 6 |
-| | Missile trail: two column shapes (fat pixels 1-3 and 0-2), each full height and 7 partial heights | 16 |
-| | **Total** | **about 206 of 256** |
+| 95 | Solid block (hi-res `$FF`, colored by color RAM) | 1 |
+| 96-202 | Line art of every screen: borders, the logo, the options screen's boxes, markers and lines, the title's blocks and launch pad (`tools/art.py`) | 107 |
+| | Missile trail (step 4): two column shapes, each full height and 7 partial heights | 16 |
+| | **Total** | **219 of 256** |
+
+**Line art from the IBM's own commands.** `tools/art.py` holds each screen's
+`LINE` commands from `MATH.BAS` (with the snapping above) as a list of steps
+in the order the IBM drew them. The build replays each step on a model of
+the 320x200 CGA screen and turns every cell it changed into a character:
+
+- black only: the space;
+- one color: a hi-res character in that color, so 1-pixel lines keep their
+  exact place (the logo, the launch pad, solid blocks);
+- two or more colors: a multicolor character. Where the two pixels of a fat
+  pixel differ, the color with fewer pixels in the cell wins (a thin line
+  over a fill), then white, red, green.
+
+Identical characters share a code. MATHLIB's art routine replays a step as
+runs of cells, across a row or down a column, 1.4 KB in all. Steps are
+numbered in the order of `tools/art.py`; the build prints them:
+
+| Screen | Steps |
+|---|---|
+| Title (150-390) | 0 |
+| Options (640-1060) | 1 frame, boxes, logo; 2/3 sound marker on/off; 4 M/D box; 5/6 its marker on/off; 7 level box and lines; 8 its marker |
+| Question, and the demo's game (1190-1210, 4260-4280) | 9 |
+| Ground of the TEST screen (1470, 4470) | 10 |
+| Passed (1770) | 11 |
+| Goal (3040-3050) | 12 |
+| Demonstration (4010-4050) | 13 |
+| Quit (8010-8030) | 14 |
+
+Where the IBM `PUT` the logo (options, demonstration) it drew the black of
+its `GET` rectangle too, cutting a gap in the border; the steps do the same.
 
 The two "TEST" stacks on the title and the diagonal "TEST" on the options
 screen use font letters. The IBM printed them in the ROM font; the Apple port
@@ -155,15 +185,21 @@ the window is clear.
   - **Line 251** (bottom border, on PAL and NTSC): set `$D018` to the top
     charset, step the background tune and clicks, then jump to the KERNAL's
     `$EA31` (keyboard scan, `TI`, `GET` all keep working).
-  - **Line 121**: spin until `$D012` = 122, wait so the write lands in the
-    right border of line 122 (about cycle 58 on PAL), then set `$D018` to
-    charset A and leave through `$EA81`.
+  - **Line 120**: spin until `$D012` = 122, wait 48 cycles so the write
+    lands 54-60 cycles into line 122, then set `$D018` to charset A and leave
+    through `$EA81`. (Line 121 was too late: the KERNAL's entry and the
+    handler's start take most of a line.) If the interrupt comes late and
+    line 122 has passed, it switches at once.
 - Line 122 is the last pixel line of row 8; row 9 starts at line 123 (first
   text row at line 51, with the default vertical scroll of 3). The safe span
-  for the write runs from the right border of line 122 to about cycle 11 of
-  line 123, before row 9's first character fetch: about 20 cycles. The spin
-  costs up to 7, and each sprite on those lines steals a few more. Check it
-  in VICE by changing the border color at the moment of the write.
+  for the write runs from the last character fetch of line 122 (cycle 54)
+  to about cycle 11 of line 123, before row 9's first: about 20 cycles on
+  PAL (63 a line) and more on NTSC (65). The same delay serves both.
+- **Checked in VICE** without sprites (`ARTTEST`, key 9: charset B filled
+  with solid blocks over the options screen): the switch falls exactly
+  between rows 8 and 9 on PAL and NTSC, with no stray line. Each sprite on
+  lines 120-122 steals a few cycles; check again with the missile there in
+  step 5.
 - Running the KERNAL handler from line 251 matters: a CIA interrupt in
   progress at line 121 would delay the split by many lines.
 - The handler reads two bytes, top charset and bottom charset; BASIC turns
@@ -245,11 +281,13 @@ The VIC uses bank 2 (`$8000-$BFFF`): `POKE 56576,(PEEK(56576) AND 252) OR 1`.
 | `$8000-$83E7` | Screen; sprite pointers at `$83F8-$83FF` (`POKE 648,128` points the KERNAL at it) |
 | `$8400-$85FF` | Sprite images |
 | `$8800-$8FFF` | Charset B (`$D018` = `$02`) |
-| `$9000-$9FFF` | MATHLIB code and data. The CPU sees RAM here; the VIC sees the character ROM, which it never shows in this layout |
+| `$9000-$9FFF` | MATHLIB code (856 bytes so far). The CPU sees RAM here; the VIC sees the character ROM, which it never shows in this layout |
 | `$A000-$A7FF` | Charset A (`$D018` = `$08`), in RAM under BASIC ROM. It's loaded there and never read back by the CPU |
-| `$A800-$BFFF`, `$C000-$CFFF` | Free |
+| `$A800-$BFFF` | MATHLIB data, in RAM under BASIC ROM: the art steps (`$A800`, 1.4 KB) and later the tunes. MATHLIB switches BASIC ROM out while it reads them (bit 0 of location 1); the interrupt only uses the KERNAL and MATHLIB, so it's safe meanwhile |
+| `$C000-$CFFF` | Free |
 
-`MATHLIB` is one file loaded at `$9000-$A7FF`. The game loads it itself in
+`MATHLIB` is one file loaded from `$9000` to the end of its data (now
+`$AD9E`, 30 blocks). The game loads it itself in
 its first line with the usual idiom,
 `1 IF LD = 0 THEN LD = 1: LOAD "MATHLIB",8,1`: a `LOAD` from a running
 program restarts it from the top with variables kept. MEMTOP must drop to
@@ -274,36 +312,47 @@ than `SYS 36870,...`, and BASIC finds a variable faster than it reads a
 number. Keep the Apple's names where the routine is the same (`PS` text,
 `FI` fill, `SN` sound, `WT` wait).
 
-| Call | Does |
-|---|---|
-| Init | Bank 2, multicolor mode, colors, sprite images, IRQ handlers (split off) |
-| Text `R,C,S$` | String at row R, column C (1-based, as `GOSUB 9000`): writes codes and color RAM, never scrolls, handles the strip. Spaces write blank cells, as the Apple's `PS` does (the IBM skipped them); the score line uses that, with a space at each end to frame it in black on the green ground |
-| Fill `R1,C1,R2,C2,code,color` | Rectangle of one character: solid areas, clears, the wipe after a hit |
-| Frame `style` | Thin border pieces for one of the seven styles |
-| Split `screen` | Enter the strip for the title or TEST screen, or leave it (see above) |
-| Line `X0,Y0,X1,Y1,pattern` | Bresenham in fat pixels, into the window |
-| Trail `X,Ytop,Ybottom` | Missile trail: characters in rows 9-24, window pixels in rows 1-8 |
-| Sprite `N,X,Y` | Move a sprite, handling `$D010` |
+| Call | Name | Does |
+|---|---|---|
+| `SYS 36864` | | Init: bank 2, multicolor mode, colors, a clear screen, the raster interrupts (split off). Done |
+| `SYS 36867` | | Exit: the normal screen and interrupt back, for `END`. Done |
+| `SYS 36870,R,C,S$` | `PS` | Text at row R, column C (1-based, as `GOSUB 9000`): code = ASCII - 32, color RAM from location 36912 (white). Never scrolls; stops at the end of the screen. Spaces write blank cells, as the Apple's `PS` does (the IBM skipped them); the score line uses that, with a space at each end to frame it in black on the green ground. Done; the strip comes in step 5 |
+| `SYS 36873,X1,Y1,X2,Y2,C` | `FI` | Fill: the IBM's `LINE (X1,Y1)-(X2,Y2),C,BF` on whole cells, solid in IBM color C or blank for 0. `CLS` is `SYS FI,0,0,319,199,0`; the wipe after a hit is the IBM's own bands. Done |
+| `SYS 36876,N` | `AR` | Art: replay line-art step N (above). Done |
+| Split `screen` | | Enter the strip for the title or TEST screen, or leave it (see above) |
+| Line `X0,Y0,X1,Y1,pattern` | | Bresenham in fat pixels, into the window |
+| Trail `X,Ytop,Ybottom` | | Missile trail: characters in rows 9-24, window pixels in rows 1-8 |
+| Sprite `N,X,Y` | | Move a sprite, handling `$D010` |
 | Sound `F,D` / Tune `N` / Click | SID, foreground and background |
-| Wait `T` | T hundredths of a second, or until a key |
+| Wait `T` | | T hundredths of a second, or until a key |
+
+The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
+`PEEK` and `POKE`:
+
+| Location | Holds |
+|---|---|
+| 36912 (`$9030`) | Text color for `PS` (a color RAM value) |
+| 36913 (`$9031`) | `$D018` for rows 0-8, written every frame |
+| 36914 (`$9032`) | `$D018` for rows 9-24; equal to 36913 while the split is off |
+| 36915 (`$9033`) | Frame counter, one count a frame |
 
 ## IBM to C64
 
 | IBM (GW-BASIC, CGA 320x200) | C64 |
 |---|---|
 | X and Y coordinates | Unchanged; snapped to cells where within a pixel or two |
-| Text rows 1-25, `GOSUB 9000` | Rows 1-25; text `SYS` |
+| Text rows 1-25, `GOSUB 9000` | Rows 1-25; `SYS PS,R,C,S$` |
 | Font from `SMCHARST.DAT` | Charset A, all 8 columns |
-| `LINE ... ,BF` | Fill `SYS` with solid or blank characters |
-| `LINE ... ,B` | Frame `SYS`, multicolor edge characters |
-| Logo, lines 190-270 and `GET`/`PUT ... LG` | 32 multicolor characters in A; on the title, B's static codes and window |
+| `LINE ... ,BF` | Fixed art: art steps. At run time (`CLS`, the wipe): `SYS FI,X1,Y1,X2,Y2,C` with solid or blank characters |
+| `LINE ... ,B` and other line art | Art steps, `SYS AR,N`: the IBM's commands drawn at build time and cut into characters |
+| Logo, lines 190-270 and `GET`/`PUT ... LG` | Hi-res characters in A, part of the art steps; on the title (step 5), B's static codes and window |
 | `PUT ... ,T,XOR` (target) | Two sprites |
 | `PUT ... ,BM` (missile) | Y-expanded sprite, color flashing; trail in characters and window |
 | Starburst lines | Line `SYS` into the window, under the raster split |
 | `CIRCLE` | Left out |
 | `COLOR C` flashes (3010-3030) | `$D021` |
 | Goal border cycling (3150) | `$D023` for that screen's inner box |
-| `CLS` | Fill `SYS`; split off |
+| `CLS` | `SYS FI,0,0,319,199,0`; split off |
 | `INKEY$` | `GET A$`, uppercased |
 | ESC | The <- key |
 | `SOUND`, `PLAY` | SID; `MB` tunes in the background |
@@ -319,13 +368,13 @@ first, so autostart finds it.
 
 | Tool | Status |
 |---|---|
-| `asm6502.py` | Done: the Apple port's, imported from `../Math1_Apple2/tools` |
+| `asm6502.py` | Done: the Apple port's, imported from `../Math1_Apple2/tools`. Note `>A-B` is the high byte of A-B; `>A - >B` isn't understood |
 | Font conversion | Done: `convert_font` in `tools/build.py`, all 8 columns, code = ASCII - 32 |
 | `tools/cbmbasic.py` | Done: BASIC V2 tokenizer, following the ROM's rules (spaces kept, keywords found inside names); `detokenize` lists a program back and checks its line links |
 | `tools/d64.py` | Done: D64 writer, and a reader the build uses to check the image. `c1541 -validate` passes |
-| `charsets.py` | To do: renders charset A's logo, border, line and trail pieces, and the title strip's window and static codes, from the IBM coordinates |
+| `tools/art.py` | Done: each screen's line art from the IBM's `LINE` commands, as charset A codes and MATHLIB's art steps (see "Charset A"). Still to do: the trail characters (step 4) and the title strip (step 5) |
 | `tunes.py` | To do: turns the four `PLAY` strings into MATHLIB's note tables, PAL and NTSC |
-| Name check | To do: in `cbmbasic.py`, list variable names and flag two-letter clashes and reserved names |
+| Name check | Done: `cbmbasic.variables` lists a program's variables; the build stops on two names BASIC would take as one (`TR` and `TRY`) or a name starting with the reserved `TI` or `ST` |
 
 Source rules for the tokenizer: keywords and variable names in uppercase;
 text in quotes, after `REM` and after `DATA` is stored as written, so
@@ -346,11 +395,21 @@ shifted keys), `\n` is RETURN and `_` is the <- key:
     x64sc -default -ntsc -warp -limitcycles 60000000 -exitscreenshot shot.png \
           -8 Math1_C64.d64 -keybuf 'load"chartest",8\nrun\na'
 
+VICE won't overwrite an existing screenshot: delete it first, or a stale
+image is easy to mistake for a new result. `-limitcycles` ends the run with
+an error status, so don't chain runs with `&&`. Run one VICE at a time on
+the same disk image.
+
+`ARTTEST` keys: 1-8 show the title, options, question, TEST ground, passed,
+goal (cycling its border), demonstration and quit screens; 9 is the split
+test; any key returns to the menu, which shows the frame counter; <- quits.
+
 ## Order of work
 
 1. Tools: tokenizer, D64 writer, font conversion. A test program that
    installs MATHLIB and shows the character set (like `HRCGTEST`). Done.
-2. MATHLIB core: init, text, fill, frame; interrupts with the split off.
+2. MATHLIB core: init, text, fill, art; interrupts with the split off;
+   `tools/art.py`. A test program, `ARTTEST`, that shows each screen. Done.
 3. The still screens: options, question, passed, goal, quit, demo text.
 4. Sprites and the game loop: target, missile, trail in rows 9-24, timing,
    keys.
