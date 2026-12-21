@@ -2,15 +2,14 @@
 
 A plan for porting [Version 1](../MATH1) to the C64.
 
-**Progress:** steps 1-4 of [Order of work](#order-of-work) are done:
+**Progress:** steps 1-5 of [Order of work](#order-of-work) are done:
 the build tools; charset A with the font and every screen's line art;
-MATHLIB's init, text, fill, art, wait, sprite and game-frame routines with
-the raster interrupt; and `mathtest.bas`, which plays the whole game in VICE
-on PAL and NTSC: the title's missile flashing on the pad and lifting off,
-the options, questions, the TEST target and missile with its trail, hits,
-misses, the passed, goal, demonstration and quit screens. Still to come: the
-top strip with the starbursts and the trail's top 8 rows (step 5) and sound
-(step 6). Two test
+MATHLIB's init, text, fill, art, wait, sprite, game-frame, split and line
+routines with the raster interrupt; and `mathtest.bas`, which plays the whole
+game in VICE on PAL and NTSC: the title's missile flashing on the pad and
+lifting off, the options, questions, the TEST target and missile with its
+trail, the starbursts in the top strip, hits, misses, the passed, goal,
+demonstration and quit screens. Still to come: sound (step 6). Two test
 programs are also on the disk: `CHARTEST` (the character set) and `ARTTEST`
 (each screen's line art and text, and the split's timing).
 `python3 tools/build.py` makes `Math1_C64.d64`.
@@ -148,7 +147,7 @@ The starburst runs from the missile tip, (160,18) in the game and demo and
 | Codes | What |
 |---|---|
 | 0-231 | **The window**: rows 1-8, columns 6-34, numbered column by column: code = (column - 6) * 8 + (row - 1) |
-| 232-255 | **Static codes** for strip cells outside the window: blank, solid, edge slivers, logo row 0, font letters |
+| 232-255 | **Static codes** for strip cells outside the window, given out as they're needed (232 blank, 233 solid, then the rest in the order met): the title uses 16 (green blocks and slivers, logo row 0, the "T"s), the TEST screen 7 ("Missed!") |
 
 Numbering by columns makes the window an ordinary bitmap. For a pixel at
 (x,y), with 48 <= x <= 279 and 8 <= y <= 71:
@@ -166,25 +165,32 @@ pair is `(x >> 1) & 3`.
 | Game and demo TEST screens | Starts empty; missile trail as it climbs | Blank, plus font letters for "Missed!" at row 4, columns 0-5 |
 | Every other screen | Split off: charset A everywhere | none |
 
-**Text in the strip** goes through the same text routine: inside the window
-it copies the glyph into the window's bytes and makes the cell hi-res white;
-outside, it reuses or takes a static code holding that glyph.
+**Text and fills in the strip** (`PS`, `FI`) go cell by cell while the
+split is on: inside the window the character's glyph is copied into the
+window's bytes and the cell takes the text color; outside, the cell gets the
+static code holding that glyph, given out if it's new. "Missed!" is six
+static codes and a window cell; the wipe after a hit blanks the strip's
+cells in its bands.
 
 **Plotting** writes a fat pixel's 2-bit pattern (AND out the pair, OR in the
 pattern) rather than ORing, so a green burst line crossing the white logo
-stays green instead of turning red (`01` OR `10` = `11`). In a hi-res cell
-(text), a fat pixel sets both its bits, in that cell's one color: a burst line
-crossing the author line is white there.
+stays green instead of turning red (`01` OR `10` = `11`). A hi-res cell
+(text, the logo, the green blocks) is made multicolor the first time a line
+or the trail reaches it: each pixel pair with either pixel set takes the
+pattern of the cell's color. Its letters go chunky in that cell, but every
+color stays right: a green line crossing "By Kenneth Perrine" is green.
 
-**Entering and leaving the split without a glitch**
+**Entering and leaving the split without a glitch** (`SYS SB`, `SYS SL`)
 
-Code 0 is blank in both sets: the space in A, and window cell (6,1) in B when
-the window is clear.
-
-1. To enter: rows 0-8 hold code 0 (blank either way); clear charset B; turn
-   the split on; write the window and static codes into rows 0-8; then draw.
-   Content appears as it's drawn, as on the IBM.
-2. To leave: clear charset B; set rows 0-8 to code 0; turn the split off.
+Screens are drawn as usual in charset A; `SYS SB` then turns rows 0-8 into
+the strip showing the same picture. Each window cell's character is copied
+into its window bytes (blank cells become multicolor, ready for lines), each
+other cell gets a static code, and the new codes go to a buffer at `$C000`.
+At the next frame tick (line 251, 60 or more lines before row 0) the strip
+switches to charset B and the 360 codes are copied in, faster than the beam
+shows them. Code 0 is blank in both sets once window cell (6,1) is cleared,
+so `SYS SL` clears that cell, sets rows 0-8 to code 0 and switches back:
+`GOSUB 20` (`CLS`) calls it, and the hit calls it after the wipe.
 
 ### The raster interrupt
 
@@ -205,9 +211,10 @@ the window is clear.
   PAL (63 a line) and more on NTSC (65). The same delay serves both.
 - **Checked in VICE** without sprites (`ARTTEST`, key 9: charset B filled
   with solid blocks over the options screen): the switch falls exactly
-  between rows 8 and 9 on PAL and NTSC, with no stray line. Each sprite on
-  lines 120-122 steals a few cycles; check again with the missile there in
-  step 5.
+  between rows 8 and 9 on PAL and NTSC, with no stray line. Checked again in
+  step 5 with the missile's sprites on lines 120-123 as it climbs past: no
+  stray line, and still none with the switch moved 10 cycles later (a 30
+  cycle delay does show one, so the check sees it).
 - Running the KERNAL handler from line 251 matters: a CIA interrupt in
   progress at line 121 would delay the split by many lines.
 - The handler reads two bytes, top charset and bottom charset; BASIC turns
@@ -226,11 +233,11 @@ Sprites 0-3 point at `$8400-$85FF`; init copies the images there from
 MATHLIB's data (`$A800`), which the build makes from the font's T, E, S, T
 (the IBM's `GET` of the title's TEST stack, with its blank row and column).
 
-The missile trail isn't a sprite: it's red characters from the missile's
-bottom (`BY + 27`) down, as the IBM's `PSET`/`PRESET` order leaves it. For
-now the characters run up into rows 1-8 as well; with the split (step 5)
-those rows get window pixels instead, which also keeps the parts of the
-title's letters beside the trail. The hit test stays on coordinates
+The missile trail isn't a sprite: it's red from the missile's bottom
+(`BY + 27`) down, as the IBM's `PSET`/`PRESET` order leaves it: characters
+in rows 9-24 (exactly 11 pixels wide), window pixels in rows 1-8 (fat pixels,
+so 12 wide: x 162-173 in the game, 154-165 on the title). Each frame draws
+only the window rows it hasn't drawn yet. The hit test stays on coordinates
 (`BY < 18`, `155 < L < 175`). `SYS GF,L,BY` moves all four sprites, flips the
 missile's color and draws the trail, so BASIC spends no time on `$D010`.
 
@@ -304,10 +311,11 @@ The VIC uses bank 2 (`$8000-$BFFF`): `POKE 56576,(PEEK(56576) AND 252) OR 1`.
 | `$8000-$83E7` | Screen; sprite pointers at `$83F8-$83FF` (`POKE 648,128` points the KERNAL at it) |
 | `$8400-$85FF` | Sprite images |
 | `$8800-$8FFF` | Charset B (`$D018` = `$02`) |
-| `$9000-$9FFF` | MATHLIB code (1445 bytes so far). The CPU sees RAM here; the VIC sees the character ROM, which it never shows in this layout |
+| `$9000-$9FFF` | MATHLIB code (2563 bytes so far). The CPU sees RAM here; the VIC sees the character ROM, which it never shows in this layout |
 | `$A000-$A7FF` | Charset A (`$D018` = `$08`), in RAM under BASIC ROM. It's loaded there and never read back by the CPU |
 | `$A800-$BFFF` | MATHLIB data, in RAM under BASIC ROM: the sprite images (`$A800`, 256 bytes), the art steps (`$A900`, 1.4 KB) and later the tunes. MATHLIB switches BASIC ROM out while it reads them (bit 0 of location 1); the interrupt only uses the KERNAL and MATHLIB, so it's safe meanwhile |
-| `$C000-$CFFF` | Free |
+| `$C000-$C167` | The strip's codes while `SYS SB` makes them |
+| `$C168-$CFFF` | Free |
 
 `MATHLIB` is one file loaded from `$9000` to the end of its data (now
 `$AE86`, 31 blocks). The game loads it itself in
@@ -339,15 +347,16 @@ number. Keep the Apple's names where the routine is the same (`PS` text,
 |---|---|---|
 | `SYS 36864` | | Init: bank 2, multicolor mode, colors, a clear screen, the raster interrupts (split off). Done |
 | `SYS 36867` | | Exit: the normal screen and interrupt back, for `END`. Done |
-| `SYS 36870,R,C,S$` | `PS` | Text at row R, column C (1-based, as `GOSUB 9000`): code = ASCII - 32, color RAM from location 36912 (white). Never scrolls; stops at the end of the screen. Spaces write blank cells, as the Apple's `PS` does (the IBM skipped them); the score line uses that, with a space at each end to frame it in black on the green ground. Done; the strip comes in step 5 |
+| `SYS 36870,R,C,S$` | `PS` | Text at row R, column C (1-based, as `GOSUB 9000`): code = ASCII - 32, color RAM from location 36912 (white). Never scrolls; stops at the end of the screen. Spaces write blank cells, as the Apple's `PS` does (the IBM skipped them); the score line uses that, with a space at each end to frame it in black on the green ground. In the strip while the split is on: cell by cell, see "Charset B". Done |
 | `SYS 36873,X1,Y1,X2,Y2,C` | `FI` | Fill: the IBM's `LINE (X1,Y1)-(X2,Y2),C,BF` on whole cells, solid in IBM color C or blank for 0. `CLS` is `SYS FI,0,0,319,199,0`; the wipe after a hit is the IBM's own bands. Done |
 | `SYS 36876,N` | `AR` | Art: replay line-art step N (above). Done |
 | `SYS 36879,T` | `WT` | Wait T hundredths of a second, or until a key is waiting (`$C6`). It counts frames: 6/300 s each on PAL, 5/300 on NTSC, set by init from location `$02A6`. Done |
 | `SYS 36882` | `WO` | Go on with the last wait for the time it has left, after a key that doesn't end it (the answer timer reads a wrong digit and keeps counting, as the IBM does). Done |
-| Split `screen` | | Enter the strip for the title or TEST screen, or leave it (see above) |
+| `SYS 36891` | `SB` | Split on: rows 0-8 become the strip, showing what was drawn there (see "Charset B"). The title, game and demo TEST screens call it once drawn. Done |
+| `SYS 36894` | `SL` | Split off: the strip blank, charset A everywhere. Done |
 | `SYS 36885,X,YB,M` | `GS` | Sprites: pointers and colors for the target (0-1) and missile (2-3), the missile at IBM x X (162 in the game, 155 on the title) with its trail down to IBM y YB, then `$D015` = M (15 game, 12 title). Done |
-| `SYS 36888,L,BY` | `GF` | Game frame: wait for the next frame tick (above), then the target to IBM x L, the missile to IBM y BY, its color flipped, its trail drawn down from BY + 27. Done; under the split, the trail's rows 1-8 go into the window (step 5) |
-| Line `X0,Y0,X1,Y1,pattern` | | Bresenham in fat pixels, into the window |
+| `SYS 36888,L,BY` | `GF` | Game frame: wait for the next frame tick (above), then the target to IBM x L, the missile to IBM y BY, its color flipped, its trail drawn down from BY + 27, in the window in rows 1-8 while the split is on. Done |
+| `SYS 36897,X0,Y0,X1,Y1,C` | `LN` | Line: the IBM's `LINE (X0,Y0)-(X1,Y1),C` in fat pixels (Bresenham), into the window, clipped to it. The starbursts (`GOSUB 80`) are 30 of these. Done |
 | Sound `F,D` / Tune `N` / Click | SID, foreground and background |
 
 The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
@@ -370,7 +379,7 @@ The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
 | Font from `SMCHARST.DAT` | Charset A, all 8 columns |
 | `LINE ... ,BF` | Fixed art: art steps. At run time (`CLS`, the wipe): `SYS FI,X1,Y1,X2,Y2,C` with solid or blank characters |
 | `LINE ... ,B` and other line art | Art steps, `SYS AR,N`: the IBM's commands drawn at build time and cut into characters |
-| Logo, lines 190-270 and `GET`/`PUT ... LG` | Hi-res characters in A, part of the art steps; on the title (step 5), B's static codes and window |
+| Logo, lines 190-270 and `GET`/`PUT ... LG` | Hi-res characters in A, part of the art steps; on the title, B's static codes and window once the split is on |
 | `PUT ... ,T,XOR` (target) | Two sprites |
 | `PUT ... ,BM` (missile) | Two sprites, color flashing; trail in characters and window |
 | Starburst lines | Line `SYS` into the window, under the raster split |
@@ -397,7 +406,7 @@ Python 3 only, as for the Apple port: `python3 tools/build.py` writes
 | Font conversion | Done: `convert_font` in `tools/build.py`, all 8 columns, code = ASCII - 32 |
 | `tools/cbmbasic.py` | Done: BASIC V2 tokenizer, following the ROM's rules (spaces kept, keywords found inside names); `detokenize` lists a program back and checks its line links |
 | `tools/d64.py` | Done: D64 writer, and a reader the build uses to check the image. `c1541 -validate` passes |
-| `tools/art.py` | Done: each screen's line art from the IBM's `LINE` commands, as charset A codes and MATHLIB's art steps (see "Charset A"); `tools/build.py` adds the trail characters and the sprite images. Still to do: the title strip (step 5) |
+| `tools/art.py` | Done: each screen's line art from the IBM's `LINE` commands, as charset A codes and MATHLIB's art steps (see "Charset A"); `tools/build.py` adds the trail characters and the sprite images. The strip needs no build work: `SYS SB` makes it from what's on the screen |
 | `tunes.py` | To do: turns the four `PLAY` strings into MATHLIB's note tables, PAL and NTSC |
 | Name check | Done: `cbmbasic.variables` lists a program's variables; the build stops on two names BASIC would take as one (`TR` and `TRY`) or a name starting with the reserved `TI` or `ST` |
 
@@ -460,7 +469,8 @@ test; any key returns to the menu, which shows the frame counter; <- quits.
 4. Sprites and the game loop: target, missile, trail in rows 9-24, timing,
    keys. Done.
 5. The split: TEST screen first (empty strip, burst, "Missed!"), then the
-   title (logo, author line, TEST stacks).
+   title (logo, author line, TEST stacks). Done. The burst takes about 1.6
+   seconds (30 lines, mostly BASIC's `RND` and argument parsing).
 6. Sound: SID, `PLAY` tables, background tunes.
 7. Play and tune in VICE on PAL and NTSC; write `README.md` in the Apple
    port's style, replacing this plan, with a "How this port came about"

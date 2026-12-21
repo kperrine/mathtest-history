@@ -33,6 +33,14 @@
 ;                       36916), then put the target at IBM x L and the missile
 ;                       at IBM y BY, flip the missile between red and green,
 ;                       and draw its trail from BY + 27 down
+;   SYS 36891           Split on: rows 0-8 become the strip, in charset B,
+;                       showing what was drawn there: window cells (rows
+;                       1-8, columns 6-34) as pixels, the rest as static
+;                       codes. Text, fill and the trail then draw into it
+;   SYS 36894           Split off: blank the strip, charset A everywhere
+;   SYS 36897,X0,Y0,X1,Y1,C
+;                       Line: the IBM's LINE (X0,Y0)-(X1,Y1),C in fat
+;                       pixels (2 wide), into the window; the rest is cut
 ;
 ; Locations BASIC may read or set:
 ;   36912 ($9030)  text color for SYS 36870 (C64 color RAM value)
@@ -55,6 +63,17 @@ D018_A  = $08           ; $D018: screen $8000, charset A at $A000
 SPRDAT  = $A800         ; sprite images (tools/build.py), under BASIC ROM
 ARTDAT  = $A900         ; art steps, in RAM under BASIC ROM
 SPRITES = $8400         ; sprite images in bank 2: pointers 16-19
+CHARB   = $8800         ; charset B: the window, codes 0-231, then static
+CHARA   = $A000         ; charset A, under BASIC ROM
+D018_B  = $02           ; $D018: screen $8000, charset B at $8800
+STATIC  = 232           ; charset B's static codes: 232-255
+NSTAT   = 24
+STATB   = $8F40         ; glyph of static code 232: $8800 + 232 * 8
+WINCOL  = 6             ; the window's first column; it runs to 34
+WINFX0  = 24            ; the window in fat pixels: 24 (x 48) to
+WINFX1  = 140           ;   139 (x 279), past the end
+CODEBUF = $C000         ; the strip's new codes while the split comes on
+MCRED   = $0A           ; color RAM: multicolor, red for pattern 11
 SPRPTR  = SCREEN + $3F8 ; sprite pointers
 SPRIMG  = 16            ; pointer to $8400: ($8400 - $8000) / 64
 
@@ -112,6 +131,9 @@ NDX     = $C6           ; keys waiting in the keyboard buffer
 PALNTS  = $02A6         ; 1 on PAL, 0 on NTSC
 PTR     = $FB           ; into the screen
 CPTR    = $FD           ; into color RAM
+GPTR    = $57           ; a glyph to copy (BASIC's math work space, free
+BPTR    = $59           ;   during a SYS once its arguments are read);
+BUFP    = $5B           ;   into charset B; into CODEBUF
 
 ; Raster lines (PLAN.md, "The raster interrupt")
 LINEBOT = 251           ; below the last text row: top charset, KERNAL work
@@ -127,10 +149,10 @@ LINESW  = 122           ; last pixel line of row 8
         JMP WAITON      ; 36882
         JMP SPRSET      ; 36885
         JMP FRAME       ; 36888
-        JMP NONE        ; 36891, and on: reserved for later steps
-        JMP NONE
-        JMP NONE
-        JMP NONE
+        JMP SPLITON     ; 36891
+        JMP SPLITOFF    ; 36894
+        JMP LINE        ; 36897
+        JMP NONE        ; 36900, and on: reserved for later steps
         JMP NONE
         JMP NONE
         JMP NONE        ; 36909
@@ -162,6 +184,29 @@ TRCOL:  .byte 0             ; trail's left column
 TRCODE: .byte 0             ; trail's first code
 TRBOT:  .byte 0             ; trail's bottom row
 PHASE:  .byte 0             ; 1 while the missile is red
+TWTOP:  .byte 72            ; top of the trail drawn in the window so far
+SPLIT:  .byte 0             ; 1 while the split is on
+SCOUNT: .byte 0             ; static codes given out
+SMAP:   .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ; charset A code each
+        .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ;   static code shows
+ACODE:  .byte 0
+NEWC:   .byte 0
+TMP:    .byte 0
+TMP2:   .byte 0
+TMP3:   .byte 0
+PX:     .byte 0             ; line: fat-pixel x (0-159), y, pattern bits
+PY:     .byte 0
+PATB:   .byte 0
+LX1:    .byte 0
+LY1:    .byte 0
+DX:     .byte 0
+DY:     .byte 0
+SX:     .byte 0
+SY:     .byte 0
+ERR:    .byte 0
+CNT:    .byte 0
+LASTR:  .byte 0             ; the cell PLOT last made ready
+LASTC:  .byte 0
 
 NONE:   RTS
 
@@ -196,6 +241,7 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         STA FRAMET
         LDA #0
         STA SPENA
+        STA SPLIT
         ; Copy the sprite images to $8400, BASIC ROM out while reading.
         LDA R6510
         PHA
@@ -251,7 +297,8 @@ CLRLP:  LDA #0
         CLI
         RTS
 
-EXIT:   SEI
+EXIT:   JSR SPLITOFF
+        SEI
         LDA #0
         STA SPENA
         STA IRQMSK
@@ -368,7 +415,12 @@ TEXT:   JSR ARGB
         LDA COL
         CMP #40
         BCS TXDONE
+        LDA SPLIT       ; in the strip: cell by cell (PUTA)
+        BEQ TXFAST
         LDA ROW
+        CMP #9
+        BCC TXSTRIP
+TXFAST: LDA ROW
         JSR SETPTR
         ; Cells left on the screen from here: 1000 - (PTR - SCREEN). Cut
         ; LEN to fit, so Y can index the string, screen and color RAM alike.
@@ -399,6 +451,37 @@ TXLP:   CPY LEN
 TXSKIP: INY
         BNE TXLP
 TXDONE: RTS
+
+; Text in the strip, which stops at its end (row 8, column 39).
+TXSTRIP: LDA TXTCOL
+        STA COLOR
+        LDY #0
+TSLP:   CPY LEN
+        BEQ TXDONE
+        LDA (INDEX),Y
+        CMP #32
+        BCC TSNEXT
+        CMP #127
+        BCS TSNEXT
+        SBC #31         ; carry is clear: A - 32
+        STA CODE
+        TYA
+        PHA
+        JSR PUTA
+        PLA
+        TAY
+TSNEXT: INY
+        INC COL
+        LDA COL
+        CMP #40
+        BCC TSLP
+        LDA #0
+        STA COL
+        INC ROW
+        LDA ROW
+        CMP #9
+        BCC TSLP
+        RTS
 
 ; ---------------------------------------------------------------- Fill
 
@@ -432,7 +515,23 @@ FLCODE: STA CODE
         LDA ROW2
         CMP ROW
         BCC FLDONE
-FLROW:  LDA ROW
+FLROW:  LDA SPLIT       ; in the strip: cell by cell (PUTA)
+        BEQ FLFAST
+        LDA ROW
+        CMP #9
+        BCS FLFAST
+        LDA COL
+        PHA
+FLSCEL: JSR PUTA
+        LDA COL
+        CMP COL2
+        BEQ FLSEND
+        INC COL
+        BNE FLSCEL
+FLSEND: PLA
+        STA COL
+        JMP FLNEXT
+FLFAST: LDA ROW
         JSR SETPTR
         LDY LEN
 FLCELL: LDA CODE
@@ -441,7 +540,7 @@ FLCELL: LDA CODE
         STA (CPTR),Y
         DEY
         BPL FLCELL
-        LDA ROW
+FLNEXT: LDA ROW
         CMP ROW2
         BEQ FLDONE
         INC ROW
@@ -629,6 +728,8 @@ SPRSET: JSR ARGW        ; X: the missile's IBM x
         JSR ARGW        ; YB: the trail's bottom
         JSR Y2ROW
         STA TRBOT
+        LDA #72
+        STA TWTOP
         JSR ARGB        ; M: enable mask, set last
         PHA
         LDA #0
@@ -714,12 +815,22 @@ FRMSB:  STA MSIGX
         LSR A
         CMP TRBOT
         BEQ FRTOP
-        BCS FRDONE      ; nothing below the missile yet
+        BCC FRTOP
+        RTS             ; nothing below the missile yet
 FRTOP:  STA ROW
         LDA TOP
         AND #7
         STA CODE        ; blank rows at the top of the first cell
-        LDA TRCOL       ; (step 5: rows 1-8 in the window when split)
+        LDA SPLIT       ; split: rows 1-8 go in the window (below)
+        BEQ FRCOL
+        LDA ROW
+        CMP #9
+        BCS FRCOL
+        LDA #9
+        STA ROW
+        LDA #0
+        STA CODE
+FRCOL:  LDA TRCOL
         STA COL
 FRROW:  LDA ROW
         JSR SETPTR      ; (uses X)
@@ -739,9 +850,46 @@ FRROW:  LDA ROW
         STA CODE
         LDA ROW
         CMP TRBOT
-        BEQ FRDONE
+        BEQ FRWIN
         INC ROW
         BNE FRROW
+        ; In the window: red (pattern 11) from TOP down to what's there,
+        ; x 154-159 or 162-167 in the left cell, 160-165 or 168-173 in
+        ; the right (fat pixels; rows 9-24 have the exact 11 pixels).
+FRWIN:  LDA SPLIT
+        BEQ FRDONE
+        LDA TOP
+        STA PY
+FRWLP:  LDA PY
+        CMP TWTOP
+        BCS FRWEND
+        LSR A
+        LSR A
+        LSR A
+        STA ROW
+        LDA TRCOL
+        STA COL
+        JSR MCCELL
+        LDA PY
+        AND #7
+        TAY
+        LDA (BPTR),Y
+        ORA #$3F
+        STA (BPTR),Y
+        INC COL
+        JSR MCCELL
+        LDA PY
+        AND #7
+        TAY
+        LDA (BPTR),Y
+        ORA #$FC
+        STA (BPTR),Y
+        INC PY
+        BNE FRWLP
+FRWEND: LDA TOP
+        CMP TWTOP
+        BCS FRDONE
+        STA TWTOP
 FRDONE: RTS
 
 MISCOL: .byte GREEN, RED
@@ -790,6 +938,420 @@ PCTICK: SEC             ; a frame has passed
         SBC #0
         STA PACEL+1
         RTS
+
+; ---------------------------------------------------------------- Split
+
+; Split on. Rows 0-8 are converted to charset B while it's still hidden
+; (codes go to CODEBUF), then at a frame tick the strip switches charsets
+; and takes its new codes, ahead of the beam.
+SPLITON: LDA SPLIT
+        BEQ SBGO
+        RTS
+SBGO:   LDA #0
+        STA SCOUNT
+        STA ROW
+        JSR ALLOC       ; static 232: blank
+        LDA #SOLID
+        JSR ALLOC       ; static 233: solid
+SBROW:  LDA #0
+        STA COL
+SBCELL: LDA ROW
+        JSR SETPTR
+        LDY #0
+        LDA (PTR),Y
+        STA CODE
+        JSR INWIN
+        BCC SBSTAT
+        JSR WINPTR      ; a window cell: copy its glyph in
+        STA NEWC
+        LDA CODE
+        JSR GLYCPY
+        LDA CODE
+        BNE SBPUT
+        LDA #MCRED      ; blank: multicolor, ready for lines and trail
+        LDY #0
+        STA (CPTR),Y
+        BEQ SBPUT
+SBSTAT: LDA CODE
+        JSR ALLOC
+        STA NEWC
+SBPUT:  LDA PTR         ; CODEBUF + (PTR - SCREEN)
+        STA BUFP
+        LDA PTR+1
+        SEC
+        SBC #>SCREEN
+        CLC
+        ADC #>CODEBUF
+        STA BUFP+1
+        LDY #0
+        LDA NEWC
+        STA (BUFP),Y
+        INC COL
+        LDA COL
+        CMP #40
+        BNE SBCELL
+        INC ROW
+        LDA ROW
+        CMP #9
+        BNE SBROW
+        LDA FRAMES      ; just past line 251: rows 0-8 are 60 or more
+SBWAIT: CMP FRAMES      ;   lines away, and each row is copied in less
+        BEQ SBWAIT      ;   time than the beam takes to show it
+        LDA #D018_B
+        STA VMCSB
+        STA TOPCS
+        LDX #0
+SBCOPY: LDA CODEBUF,X
+        STA SCREEN,X
+        LDA CODEBUF+180,X
+        STA SCREEN+180,X
+        INX
+        CPX #180
+        BNE SBCOPY
+        LDA #1
+        STA SPLIT
+        RTS
+
+; Split off: code 0 (window cell 6,1) is made blank, so code 0 in every
+; strip cell is blank in either charset; then charset A.
+SPLITOFF: LDA SPLIT
+        BNE SLGO
+        RTS
+SLGO:   LDA #0
+        LDY #7
+SLGLY:  STA CHARB,Y
+        DEY
+        BPL SLGLY
+        LDX #0
+SLCODE: STA SCREEN,X
+        STA SCREEN+180,X
+        INX
+        CPX #180
+        BNE SLCODE
+        LDA #D018_A
+        STA TOPCS
+        STA VMCSB
+        LDA #0
+        STA SPLIT
+        RTS
+
+; Carry set if ROW, COL is in the window (rows 1-8, columns 6-34).
+INWIN:  LDA ROW
+        BEQ INNO
+        CMP #9
+        BCS INNO
+        LDA COL
+        CMP #WINCOL
+        BCC INNO
+        CMP #WINCOL+29
+        BCS INNO
+        SEC
+        RTS
+INNO:   CLC
+        RTS
+
+; Window cell ROW, COL: BPTR = its 8 bytes, A = its code.
+WINPTR: LDA COL
+        SEC
+        SBC #WINCOL
+        STA TMP         ; column in the window, 0-28: 64 bytes each
+        LSR A
+        LSR A
+        CLC
+        ADC #>CHARB
+        STA BPTR+1
+        LDX ROW
+        DEX
+        STX TMP3        ; row in the window, 0-7
+        TXA
+        ASL A
+        ASL A
+        ASL A
+        STA TMP2
+        LDA TMP
+        ASL A
+        ASL A
+        ASL A
+        ASL A
+        ASL A
+        ASL A
+        ORA TMP2
+        STA BPTR
+        LDA TMP
+        ASL A
+        ASL A
+        ASL A
+        ORA TMP3
+        RTS
+
+; Copy charset A's glyph A to BPTR (BASIC ROM out while reading).
+GLYCPY: LDX #0
+        STX GPTR+1
+        ASL A
+        ROL GPTR+1
+        ASL A
+        ROL GPTR+1
+        ASL A
+        ROL GPTR+1
+        STA GPTR
+        LDA GPTR+1
+        CLC
+        ADC #>CHARA
+        STA GPTR+1
+        LDA R6510
+        PHA
+        AND #$FE
+        STA R6510
+        LDY #7
+GCLP:   LDA (GPTR),Y
+        STA (BPTR),Y
+        DEY
+        BPL GCLP
+        PLA
+        STA R6510
+        RTS
+
+; The static code showing charset A's code A: found, or given out (its
+; glyph copied in); blank once all 24 are out.
+ALLOC:  STA ACODE
+        LDX #0
+ALLP:   CPX SCOUNT
+        BEQ ALNEW
+        LDA SMAP,X
+        CMP ACODE
+        BEQ ALFND
+        INX
+        BNE ALLP
+ALNEW:  CPX #NSTAT
+        BCC ALADD
+        LDX #0
+        BEQ ALFND
+ALADD:  LDA ACODE
+        STA SMAP,X
+        INC SCOUNT
+        TXA
+        PHA
+        ASL A
+        ASL A
+        ASL A
+        CLC
+        ADC #<STATB
+        STA BPTR
+        LDA #>STATB
+        STA BPTR+1      ; (24 glyphs fit in the page from $8F40)
+        LDA ACODE
+        JSR GLYCPY
+        PLA
+        TAX
+ALFND:  TXA
+        CLC
+        ADC #STATIC
+        RTS
+
+; Put charset A's code CODE, color RAM COLOR, at ROW, COL of the strip.
+PUTA:   LDA ROW
+        JSR SETPTR
+        LDY #0
+        LDA COLOR
+        STA (CPTR),Y
+        JSR INWIN
+        BCC PUSTAT
+        JSR WINPTR
+        LDY #0
+        STA (PTR),Y
+        LDA CODE
+        JMP GLYCPY
+PUSTAT: LDA CODE
+        JSR ALLOC
+        LDY #0
+        STA (PTR),Y
+        RTS
+
+; Make window cell ROW, COL multicolor if it's hi-res (text, logo): each
+; pair of pixels with either set takes the pattern of the cell's color.
+; Leaves BPTR at the cell.
+MCCELL: JSR WINPTR
+        LDA ROW
+        JSR SETPTR
+        LDY #0
+        LDA (CPTR),Y
+        AND #$08
+        BNE MCDONE
+        LDA (CPTR),Y
+        AND #$07
+        TAX
+        LDA HC2PAT,X
+        STA PATMC
+        LDY #7
+MCLP:   LDA (BPTR),Y
+        STA TMP
+        LDA #0
+        STA TMP2
+        LDX #3
+MCPAIR: LDA TMP
+        AND PMASK,X
+        BEQ MCSKIP
+        LDA PATMC
+        AND PMASK,X
+        ORA TMP2
+        STA TMP2
+MCSKIP: DEX
+        BPL MCPAIR
+        LDA TMP2
+        STA (BPTR),Y
+        DEY
+        BPL MCLP
+        LDA #MCRED
+        LDY #0
+        STA (CPTR),Y
+MCDONE: RTS
+
+PATMC:  .byte 0
+PMASK:  .byte $C0, $30, $0C, $03
+NMASK:  .byte $3F, $CF, $F3, $FC
+HC2PAT: .byte $00, $AA, $FF, $AA, $AA, $55, $AA, $AA ; hi-res color: pattern
+PATTAB: .byte $00, $55, $FF, $AA        ; IBM color 0-3: pattern 00/01/11/10
+
+; ---------------------------------------------------------------- Line
+
+LINE:   JSR ARGW        ; X0 / 2
+        LSR LINNUM+1
+        ROR LINNUM
+        LDA LINNUM
+        STA PX
+        JSR ARGB        ; Y0
+        STA PY
+        JSR ARGW        ; X1 / 2
+        LSR LINNUM+1
+        ROR LINNUM
+        LDA LINNUM
+        STA LX1
+        JSR ARGB        ; Y1
+        STA LY1
+        JSR ARGB        ; IBM color
+        AND #3
+        TAX
+        LDA PATTAB,X
+        STA PATB
+        LDA #$FF
+        STA LASTR
+        LDX #1          ; DX = |X1 - X0|, SX = its direction
+        LDA LX1
+        SEC
+        SBC PX
+        BCS LNDX
+        EOR #$FF
+        ADC #1
+        LDX #$FF
+LNDX:   STA DX
+        STX SX
+        LDX #1
+        LDA LY1
+        SEC
+        SBC PY
+        BCS LNDY
+        EOR #$FF
+        ADC #1
+        LDX #$FF
+LNDY:   STA DY
+        STX SY
+        LDA DX
+        CMP DY
+        BCC LNSTP
+        STA CNT         ; mostly across: a point for each x
+        LSR A
+        STA ERR
+LNXLP:  JSR PLOT
+        LDA CNT
+        BEQ LNDONE
+        DEC CNT
+        CLC
+        LDA PX
+        ADC SX
+        STA PX
+        LDA ERR
+        SEC
+        SBC DY
+        BCS LNX1
+        ADC DX
+        STA ERR
+        CLC
+        LDA PY
+        ADC SY
+        STA PY
+        JMP LNXLP
+LNX1:   STA ERR
+        JMP LNXLP
+LNSTP:  LDA DY          ; mostly down: a point for each y
+        STA CNT
+        LSR A
+        STA ERR
+LNYLP:  JSR PLOT
+        LDA CNT
+        BEQ LNDONE
+        DEC CNT
+        CLC
+        LDA PY
+        ADC SY
+        STA PY
+        LDA ERR
+        SEC
+        SBC DX
+        BCS LNY1
+        ADC DY
+        STA ERR
+        CLC
+        LDA PX
+        ADC SX
+        STA PX
+        JMP LNYLP
+LNY1:   STA ERR
+        JMP LNYLP
+LNDONE: RTS
+
+; Plot fat pixel PX, PY in pattern PATB, if it's in the window.
+PLOT:   LDA PX
+        CMP #WINFX0
+        BCC PLRTS
+        CMP #WINFX1
+        BCS PLRTS
+        LDA PY
+        CMP #8
+        BCC PLRTS
+        CMP #72
+        BCS PLRTS
+        LSR A
+        LSR A
+        LSR A
+        STA ROW
+        LDA PX
+        LSR A
+        LSR A
+        STA COL
+        CMP LASTC       ; same cell as last time: BPTR is ready
+        BNE PLCELL
+        LDA ROW
+        CMP LASTR
+        BEQ PLSET
+PLCELL: JSR MCCELL
+        LDA ROW
+        STA LASTR
+        LDA COL
+        STA LASTC
+PLSET:  LDA PY
+        AND #7
+        TAY
+        LDA PX
+        AND #3
+        TAX
+        LDA (BPTR),Y
+        AND NMASK,X
+        STA TMP
+        LDA PATB
+        AND PMASK,X
+        ORA TMP
+        STA (BPTR),Y
+PLRTS:  RTS
 
 ; ---------------------------------------------------------------- Tables
 
