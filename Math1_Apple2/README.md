@@ -98,7 +98,7 @@ included. In an emulator, either:
 | `CLS` | `GOSUB 20` clears page 1, then shows it, so the game's old page isn't seen; screens are drawn while you watch, as on the IBM |
 | Target animation | Page flipping: each time the target moves, the game and demo erase and draw it on the hidden page, then show that page |
 | `INKEY$` | `GOSUB 30` (keyboard at -16384, uppercased) |
-| `SOUND F,D` / `PLAY` | `CALL SN,N,C` (`CALL 4608`); the `PLAY` strings are parsed at start-up, and a key pressed during a tune stops it after the current note |
+| `SOUND F,D` / `PLAY` | `CALL SN,N,C` (`CALL 4608`); the `PLAY` tunes were worked out ahead of time into `DATA` lines (9520-9561, each under a remark with its `PLAY` string), and a key pressed during a tune stops it after the current note |
 | `SOUND 0,...` (clicks) | `PEEK(-16336)` |
 | `RANDOMIZE TIMER` | Seeded from how long the sound question waits |
 | `STR$` leading space | Added back where the layout needs it |
@@ -189,7 +189,7 @@ about 9 ms; a full-screen fill about 0.6 s.
 | `$1300-$136F` | Shape table |
 | `$2000-$3FFF` | Hi-res page 1 |
 | `$4000-$5FFF` | Hi-res page 2 |
-| `$6001-$95FF` | `MATHTEST` (about 10 KB), then variables and strings |
+| `$6001-$95FF` | `MATHTEST` (about 9.5 KB), then variables and strings |
 
 `HELLO` starts the game with
 `POKE 103,1: POKE 104,96: POKE 24576,0: PRINT CHR$(4);"RUN MATHTEST"`,
