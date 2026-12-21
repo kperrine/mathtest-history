@@ -78,14 +78,18 @@ two colors into a thin yellow or dark olive line. No choice of bytes
 avoids it; only a black gap between the colors would.
 
 The game and demo use both hi-res pages, flipping once per target step as
-the IBM moved the target once every three missile frames. On each step the
-hidden page erases its own old copy of the target (`TX()` keeps where each
-page has it) and draws the new one, catches its missile trail up, and is
-shown; the other two missile frames go straight onto the shown page, since
-solid fills don't flicker. That keeps it to two `XDRAW`s a step, as before.
-The missile flashes green and orange each frame; in flight each orange
-frame reaches down far enough to cover the green one before it, so the
-trail stays orange. The title's launch does the same.
+the IBM moved the target once every three missile frames. Before each flip
+only what changed is drawn on the hidden page: its own old copy of the
+target erased (`TX()` keeps where each page has it), the new one drawn, and
+the missile filled in orange. The other two missile frames, green and then
+orange, go straight onto the shown page, since solid fills don't flicker.
+So a step costs two `XDRAW`s and three fills, as before page flipping. A
+page is four missile frames behind when it is shown again, so its new
+27-row orange block only meets the trail if `MS` is 6 or less. The title's
+launch also flashes, each orange frame covering the green one before it.
+The game loop's variables are made first (line 9005), and its fill
+arguments are variables, since Applesoft finds early variables quickest
+and parses number constants slowly.
 
 Delays and timers use `CALL 4614` (below), which counts machine cycles, so
 they don't depend on how fast the BASIC around them runs. The IBM's
@@ -93,9 +97,11 @@ they don't depend on how fast the BASIC around them runs. The IBM's
 answer timer gives 1 second a count when fast and 2 seconds when slow (`F1`
 and `F2`, line 9016). On the title the missile sits on the pad for about 10
 seconds, flashing every quarter second, then rises 4 pixels a frame,
-still flashing. In the game the fired missile climbs `MS` pixels a frame (5, line 9020) so it
-keeps pace with the title's launch, since each game frame also draws the
-target; the demo works out where to fire from `MS` so it still hits.
+still flashing. D starts the demonstration, Q quits, and any other key
+goes straight to the options menu. In the game the fired missile climbs
+`MS` pixels a frame (5, line 9020; at most 6) so it keeps pace with the
+title's launch, since each game frame also draws the target; the demo
+works out where to fire from `MS` so it still hits.
 
 ## Machine-language routines
 
