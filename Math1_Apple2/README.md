@@ -51,9 +51,9 @@ included. In an emulator, either:
 | Text rows 1-25 | Rows 1-24; bottom-row prompts move up a row where borders need it |
 | Colors 1, 2, 3 (green, red, brown) | `HCOLOR` 1, 5, 3 (green, orange, white) |
 | Font from `SMCHARST.DAT`, `GOSUB 9000` | `CALL 3075,R,C,S$` |
-| `LINE ... ,BF` | `CALL 4096,X1,Y1,X2,Y2,C` |
+| `LINE ... ,BF` | `CALL 4096,X1,Y1,X2,Y2,C` | `FI` |
 | `LINE ... ,B` | `GOSUB 45`: `HPLOT` box with 2-pixel sides so colors show |
-| `PUT ... ,T,XOR` (the target) | `XDRAW 1 AT X,Y` |
+| `PUT ... ,T,XOR` (the target) | `XDRAW 1 AT X,Y` | |
 | `PUT ... ,BM` (the missile) | Fills in orange and green, as `PSET` and `PRESET` drew it; in the game it flickers between them on the pad and in flight, over an orange trail |
 | `GET`/`PUT` of the logo and titles | Redrawn with `HPLOT` and the character generator |
 | `CLS` | `GOSUB 20` clears page 1, then shows it, so the game's old page isn't seen; screens are drawn while you watch, as on the IBM |
@@ -91,7 +91,7 @@ The game loop's variables are made first (line 9005), and its fill
 arguments are variables, since Applesoft finds early variables quickest
 and parses number constants slowly.
 
-Delays and timers use `CALL 4614` (below), which counts machine cycles, so
+Delays and timers use `CALL WT` (`CALL 4614`, below), which counts machine cycles, so
 they don't depend on how fast the BASIC around them runs. The IBM's
 `FOR D = 1 TO N` delays are taken as about a millisecond a count. The
 answer timer gives 1 second a count when fast and 2 seconds when slow (`F1`
@@ -109,15 +109,19 @@ All are in `MATHLIB`, loaded at `$0C00`. They read their arguments after
 `CALL` with the Applesoft ROM's own parser (`CHKCOM`, `FRMNUM`, `GETADR`,
 `GETBYT`, `FRMEVL`, `FRESTR`), so any expressions work as arguments.
 
-| Call | Does |
-|---|---|
-| `CALL 3075,R,C,S$` | Draw string `S$` at row `R` (1-24), column `C` (1-40). Each character overwrites its cell, so spaces black out what is under them. Wraps at column 40; nothing is drawn if `R` or `C` is out of range |
-| `CALL 3072` | Draw one character: `POKE 6,code: POKE 7,col 0-39: POKE 8,row 0-23` first |
-| `CALL 4096,X1,Y1,X2,Y2,C` | Fill a rectangle, corners included, in `HCOLOR` `C` (0-7) |
-| `CALL 4608,N,C` | Sound `C` half-waves of `5.02*N+36` cycles each: frequency `510250/(5.02*N+36)` Hz |
-| `CALL 4611,N,C` | Rest for as long as `CALL 4608,N,C` would sound |
-| `CALL 4614,T` | Wait `T` hundredths of a second, or until a key is pressed (the key is left to read). `PEEK(4617) + 256 * PEEK(4618)` is the time left |
-| `XDRAW 1 AT X,Y` | The TEST target, after `POKE 232,0: POKE 233,19` (shape table at `$1300`) |
+`mathtest.bas` calls them through variables set up at lines 9006-9011, so
+its code reads `CALL PS,6,3,"Correct!"` rather than `CALL 3075,...`. A
+variable is also quicker for Applesoft than a number it has to read.
+
+| Call | Name in `mathtest.bas` | Does |
+|---|---|---|
+| `CALL 3075,R,C,S$` | `PS` | Draw string `S$` at row `R` (1-24), column `C` (1-40). Each character overwrites its cell, so spaces black out what is under them. Wraps at column 40; nothing is drawn if `R` or `C` is out of range |
+| `CALL 3072` | | Draw one character: `POKE 6,code: POKE 7,col 0-39: POKE 8,row 0-23` first |
+| `CALL 4096,X1,Y1,X2,Y2,C` | `FI` | Fill a rectangle, corners included, in `HCOLOR` `C` (0-7) |
+| `CALL 4608,N,C` | `SN` | Sound `C` half-waves of `5.02*N+36` cycles each: frequency `510250/(5.02*N+36)` Hz |
+| `CALL 4611,N,C` | `RS` | Rest for as long as `CALL 4608,N,C` would sound |
+| `CALL 4614,T` | `WT`; `WL` = 4617 | Wait `T` hundredths of a second, or until a key is pressed (the key is left to read). `PEEK(4617) + 256 * PEEK(4618)` is the time left |
+| `XDRAW 1 AT X,Y` | | The TEST target, after `POKE 232,0: POKE 233,19` (shape table at `$1300`) |
 
 Text and fills go to the page that `HPLOT` and `XDRAW` draw on, and draw
 nothing if location 230 doesn't hold a hi-res page:
@@ -127,6 +131,7 @@ nothing if location 230 doesn't hold a hi-res page:
 | Draw on page 1 / page 2 | `POKE 230,32` / `POKE 230,64` |
 | Show page 1 / page 2 | `POKE -16300,0` / `POKE -16299,0` |
 | Full screen, no text window | `POKE -16302,0` |
+| Clear the page being drawn on | `CALL 62450` (ROM; `CL` in `mathtest.bas`) |
 
 The routines use zero page `$06-$09` and `$FA-$FD`, which Applesoft and DOS
 leave free, and Applesoft's `$5E-$5F` temporary pointer.
