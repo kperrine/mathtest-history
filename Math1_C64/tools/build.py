@@ -70,10 +70,13 @@ def convert_font(path):
 def trail_glyphs():
     """The missile trail's characters, 8 per shape from code TRAIL: shape
     byte in every row, then with 1-7 rows blank at the top (the trail's top
-    cell). Shapes: the game's missile, x 162-172 (cells at 160 and 168),
-    then the title's, x 155-165 (cells at 152 and 160)."""
+    cell). Shapes: the game's missile, x 162-171 (cells at 160 and 168),
+    then the title's, x 156-165 (cells at 152 and 160). The IBM's is 11
+    wide; 10 from an even x lets the split's fat pixels (rows 1-8) draw it
+    exactly as these do, instead of a pixel wider. mathlib.s's TRMASK has
+    the same bytes."""
     glyphs = bytearray()
-    for shape in (0x3F, 0xF8, 0x1F, 0xFC):
+    for shape in (0x3F, 0xF0, 0x0F, 0xFC):
         for blank in range(8):
             glyphs += bytes([0] * blank + [shape] * (8 - blank))
     return bytes(glyphs)
@@ -82,11 +85,11 @@ def trail_glyphs():
 def sprite_images(font):
     """Four 64-byte sprites: the TEST target (the IBM's GET (23,63)-(31,95)
     of the title's TEST stack: a blank row and column, then T, E, S, T in
-    the font, 9x33) as 21 rows and 12, and the missile (11x27 solid) as 21
+    the font, 9x33) as 21 rows and 12, and the missile (10x27 solid) as 21
     rows and 6."""
     rows = [0] + [font[(ord(c) - 32) * 8 + r] for c in "TEST" for r in range(8)]
     target = [bytes([g >> 1, (g & 1) << 7, 0]) for g in rows]
-    missile = [bytes([0xFF, 0xE0, 0])] * 27
+    missile = [bytes([0xFF, 0xC0, 0])] * 27
 
     def sprite(lines):
         return b"".join(lines).ljust(64, b"\0")

@@ -28,7 +28,7 @@
 ;                       missile (2-3) at IBM x X, its trail running down to
 ;                       IBM y YB; M is the enable mask for $D015 (15 game,
 ;                       12 title, 0 none). The trail's characters exist for
-;                       X = 162 (game) and X = 155 (title)
+;                       X = 162 (game) and X = 156 (title)
 ;   SYS 36888,L,BY      Game frame: wait for the next frame tick (location
 ;                       36916), then put the target at IBM x L and the missile
 ;                       at IBM y BY, flip the missile between red and green,
@@ -236,6 +236,8 @@ BYV:    .byte 0             ; missile's IBM y
 TOP:    .byte 0             ; top of the trail, IBM y
 TRCOL:  .byte 0             ; trail's left column
 TRCODE: .byte 0             ; trail's first code
+TRMSKL: .byte 0             ; its bits in the left cell, and the right
+TRMSKR: .byte 0
 TRBOT:  .byte 0             ; trail's bottom row
 PHASE:  .byte 0             ; 1 while the missile is red
 TWTOP:  .byte 72            ; top of the trail drawn in the window so far
@@ -823,8 +825,14 @@ WTDONE: RTS
 SPRSET: JSR ARGW        ; X: the missile's IBM x
         LDA LINNUM
         STA MX
-        AND #1          ; 162 (even): trail shapes 0-1; 155 (odd): 2-3
-        ASL A
+        AND #4          ; 162 (x mod 8 = 2): trail shapes 0-1; 156 (4): 2-3
+        LSR A
+        TAX
+        LDA TRMASK,X
+        STA TRMSKL
+        LDA TRMASK+1,X
+        STA TRMSKR
+        TXA
         ASL A
         ASL A
         ASL A
@@ -963,8 +971,8 @@ FRROW:  LDA ROW
         INC ROW
         BNE FRROW
         ; In the window: red (pattern 11) from TOP down to what's there,
-        ; x 154-159 or 162-167 in the left cell, 160-165 or 168-173 in
-        ; the right (fat pixels; rows 9-24 have the exact 11 pixels).
+        ; the same bits as rows 9-24's characters: the missile is 10 wide
+        ; from an even x, so its fat pixels are exactly it.
 FRWIN:  LDA SPLIT
         BEQ FRDONE
         LDA TOP
@@ -983,7 +991,7 @@ FRWLP:  LDA PY
         AND #7
         TAY
         LDA (BPTR),Y
-        ORA #$3F
+        ORA TRMSKL
         STA (BPTR),Y
         INC COL
         JSR MCCELL
@@ -991,7 +999,7 @@ FRWLP:  LDA PY
         AND #7
         TAY
         LDA (BPTR),Y
-        ORA #$FC
+        ORA TRMSKR
         STA (BPTR),Y
         INC PY
         BNE FRWLP
@@ -1002,6 +1010,10 @@ FRWEND: LDA TOP
 FRDONE: RTS
 
 MISCOL: .byte GREEN, RED
+; The trail's bits in its left and right cells (tools/build.py's shapes):
+; the game's x 162-171, the title's 156-165. Even widths from even x, so
+; the window's fat pixels draw the same as rows 9-24's characters.
+TRMASK: .byte $3F, $F0, $0F, $FC
 
 ; Wait for the next game frame: PERIOD after the last one, on a frame tick
 ; (so sprites move in the bottom border). If BASIC ran late, catch up.

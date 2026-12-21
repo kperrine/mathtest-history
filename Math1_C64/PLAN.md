@@ -100,7 +100,7 @@ screen-code mapping doesn't matter; `PRINT` isn't used for game text.
 | 0-94 | Font from `SMCHARST.DAT`, ASCII 32-126, all 8 columns (the font only uses colors 0 and 3, so it converts to one bit per pixel) | 95 |
 | 95 | Solid block (hi-res `$FF`, colored by color RAM) | 1 |
 | 96-202 | Line art of every screen: borders, the logo, the options screen's boxes, markers and lines, the title's blocks and launch pad (`tools/art.py`) | 107 |
-| 224-255 | Missile trail: the two columns under the game's missile (x 162-172) and the title's (x 155-165), each full height and with 1-7 rows blank at the top (`tools/build.py`) | 32 |
+| 224-255 | Missile trail: the two columns under the game's missile (x 162-171) and the title's (x 156-165), each full height and with 1-7 rows blank at the top (`tools/build.py`) | 32 |
 | | **Total** | **235 of 256** |
 
 **Line art from the IBM's own commands.** `tools/art.py` holds each screen's
@@ -229,7 +229,7 @@ so `SYS SL` clears that cell, sets rows 0-8 to code 0 and switches back:
 | Sprite | What | Notes |
 |---|---|---|
 | Target (two sprites) | "TEST", 9x33, one letter above another: 21 rows plus 12 | White. X = L + 24, Y = 1 + 50; X over 255 sets `$D010` |
-| Missile (two sprites) | 11x27 solid block: 21 rows plus 6 | X = 162 + 24 (155 + 24 on the title), Y = BY + 50. Flashes red and green each frame by writing its color registers, as `PSET`/`PRESET` did. (One sprite Y-expanded would be 28 rows and cover the launch pad's line.) |
+| Missile (two sprites) | 10x27 solid block (the IBM's is 11 wide; see the trail below): 21 rows plus 6 | X = 162 + 24 (156 + 24 on the title; 155 on the IBM), Y = BY + 50. Flashes red and green each frame by writing its color registers, as `PSET`/`PRESET` did. (One sprite Y-expanded would be 28 rows and cover the launch pad's line.) |
 
 Sprites 0-3 point at `$8400-$85FF`; init copies the images there from
 MATHLIB's data (`$A800`), which the build makes from the font's T, E, S, T
@@ -237,8 +237,11 @@ MATHLIB's data (`$A800`), which the build makes from the font's T, E, S, T
 
 The missile trail isn't a sprite: it's red from the missile's bottom
 (`BY + 27`) down, as the IBM's `PSET`/`PRESET` order leaves it: characters
-in rows 9-24 (exactly 11 pixels wide), window pixels in rows 1-8 (fat pixels,
-so 12 wide: x 162-173 in the game, 154-165 on the title). Each frame draws
+in rows 9-24, window pixels in rows 1-8. The window's fat pixels start on
+even x, so an 11-wide trail (the IBM's) came out 12 wide there, bulging a
+pixel past the rest just above the split. The missile and trail are 10 wide
+from an even x instead, x 162-171 in the game and 156-165 on the title
+(inside the IBM's 162-172 and 155-165), and draw the same in both zones. Each frame draws
 only the window rows it hasn't drawn yet. The hit test stays on coordinates
 (`BY < 18`, `155 < L < 175`). `SYS GF,L,BY` moves all four sprites, flips the
 missile's color and draws the trail, so BASIC spends no time on `$D010`.
@@ -409,7 +412,7 @@ number. Keep the Apple's names where the routine is the same (`PS` text,
 | `SYS 36882` | `WO` | Go on with the last wait for the time it has left, after a key that doesn't end it (the answer timer reads a wrong digit and keeps counting, as the IBM does). Done |
 | `SYS 36891` | `SB` | Split on: rows 0-8 become the strip, showing what was drawn there (see "Charset B"). The title, game and demo TEST screens call it once drawn. Done |
 | `SYS 36894` | `SL` | Split off: the strip blank, charset A everywhere. Done |
-| `SYS 36885,X,YB,M` | `GS` | Sprites: pointers and colors for the target (0-1) and missile (2-3), the missile at IBM x X (162 in the game, 155 on the title) with its trail down to IBM y YB, then `$D015` = M (15 game, 12 title). Done |
+| `SYS 36885,X,YB,M` | `GS` | Sprites: pointers and colors for the target (0-1) and missile (2-3), the missile at IBM x X (162 in the game, 156 on the title) with its trail down to IBM y YB, then `$D015` = M (15 game, 12 title). Done |
 | `SYS 36888,L,BY` | `GF` | Game frame: wait for the next frame tick (above), then the target to IBM x L, the missile to IBM y BY, its color flipped, its trail drawn down from BY + 27, in the window in rows 1-8 while the split is on. Done |
 | `SYS 36897,X0,Y0,X1,Y1,C` | `LN` | Line: the IBM's `LINE (X0,Y0)-(X1,Y1),C` in fat pixels (Bresenham), into the window, clipped to it. The starbursts (`GOSUB 80`) are 30 of these. Done |
 | `SYS 36900,N` | `SN` | Sound effect N (1-4), waited for. Done |
