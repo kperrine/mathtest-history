@@ -10,7 +10,7 @@ playing and tuning in an emulator.
 | File | What it is |
 |---|---|
 | `mathtest.bas` | The game, in Applesoft. Line numbers follow `../MATH1/MATH.BAS` where they can |
-| `hello.bas` | Loader: loads `MATHLIB`, then runs `MATHTEST` above both hi-res pages |
+| `hello.bas` | Loader: loads `MATHLIB`, then runs `MATHTEST` above both hi-res pages, with a loading bar that `MATHTEST` finishes as it sets up |
 | `hrcg.s` | Hi-res character generator: draws text in the Mathtest font |
 | `fill.s` | Filled rectangles in any hi-res color (for `LINE ... BF` and the missile) |
 | `tone.s` | Speaker tones and rests (for `SOUND` and `PLAY`) |
@@ -56,7 +56,7 @@ included. In an emulator, either:
 | `PUT ... ,T,XOR` (the target) | `XDRAW 1 AT X,Y` |
 | `PUT ... ,BM` (the missile) | Fills in orange and green, as `PSET` and `PRESET` drew it; in the game it flickers between them on the pad and in flight, over an orange trail |
 | `GET`/`PUT` of the logo and titles | Redrawn with `HPLOT` and the character generator |
-| `CLS` | `GOSUB 20` shows and clears page 1; screens are drawn while you watch, as on the IBM |
+| `CLS` | `GOSUB 20` clears page 1, then shows it, so the game's old page isn't seen; screens are drawn while you watch, as on the IBM |
 | Target animation | Page flipping: each time the target moves, the game and demo erase and draw it on the hidden page, then show that page |
 | `INKEY$` | `GOSUB 30` (keyboard at -16384, uppercased) |
 | `SOUND F,D` / `PLAY` | `CALL 4608,N,C`; the `PLAY` strings are parsed at start-up |
