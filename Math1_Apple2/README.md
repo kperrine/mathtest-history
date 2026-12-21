@@ -59,7 +59,7 @@ included. In an emulator, either:
 | `CLS` | `GOSUB 20` clears page 1, then shows it, so the game's old page isn't seen; screens are drawn while you watch, as on the IBM |
 | Target animation | Page flipping: each time the target moves, the game and demo erase and draw it on the hidden page, then show that page |
 | `INKEY$` | `GOSUB 30` (keyboard at -16384, uppercased) |
-| `SOUND F,D` / `PLAY` | `CALL 4608,N,C`; the `PLAY` strings are parsed at start-up |
+| `SOUND F,D` / `PLAY` | `CALL 4608,N,C`; the `PLAY` strings are parsed at start-up, and a key pressed during a tune stops it after the current note |
 | `SOUND 0,...` (clicks) | `PEEK(-16336)` |
 | `RANDOMIZE TIMER` | Seeded from how long the sound question waits |
 | `STR$` leading space | Added back where the layout needs it |
