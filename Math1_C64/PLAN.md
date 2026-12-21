@@ -250,12 +250,16 @@ missile's color and draws the trail, so BASIC spends no time on `$D010`.
   NTSC), D/18.2 seconds long. Plays in the foreground: `SYS SN,SE` (the
   Apple's effect numbers: 1 `SOUND 700,5`, 2 `37,14`, 3 `37,4`, 4 `37,8`).
 - "Correct!" (effect 1, the IBM's `SOUND 700,5` beep) is a ding instead:
-  a triangle wave at 1400 Hz, attack 0 and decay 9, sustain 0 and release 9
-  (each about 750 ms), so it strikes and rings away. The gate is on for the
+  a bell, from a classic C64 example (Ken's pick): voice 1's triangle at
+  1954 Hz (`$8200` on PAL), ring-modulated by voice 3's oscillator at
+  `$1E00` (451 Hz on PAL), which gives struck metal's clashing overtones.
+  Attack 0 and decay 9, sustain 0 and release 9 (each about 750 ms), so it
+  strikes and rings away. The gate is on for the
   IBM's 5/18.2 second and the release rings on past it. Each table entry
   carries its own waveform, attack/decay, sustain/release and an optional
   voice 3 frequency for ring modulation (none used yet); the others use the
-  pulse wave with sustain full, like the speaker.
+  pulse wave with sustain full, like the speaker. A click borrows voice 3's
+  frequency, which the ring needs, but none comes during a ding.
 - `PLAY`: `tools/tunes.py` turns the four `PLAY` strings (tempo 120;
   `MN` sounds 7/8 of a note, `ML` all of it, `MS` 3/4) and the four effects
   into one note table, `build/tunes.bin`, which `mathlib.s` includes: for
@@ -272,11 +276,15 @@ missile's color and draws the trail, so BASIC spends no time on `$D010`.
   passed!") the tune plays once, and any key continues. It starts once the
   screen is drawn: the C64 draws it in a moment, so this sounds the same as
   the IBM, whose tune played in the background while it drew.
-- `SOUND 0,...` clicks: a light thump, noise on voice 3 (`SYS CL`) through
-  the SID's lowpass filter (cutoff `$0C` of `$FF`, which keeps only the low
-  rumble) with attack 0, decay 1 (about 24 ms) and sustain 0, so it fades
-  out by itself; the interrupt turns the gate off after 2 frames. Its five
-  settings are in memory (36917-36921, below) for tuning by ear.
+- `SOUND 0,...` clicks: a light thump, noise (frequency `$30`) on voice 3
+  (`SYS CL`) through the SID's lowpass filter (cutoff `$10` of `$FF`, which
+  keeps only the low rumble) with attack 0, decay 1 (about 24 ms) and
+  sustain 0, so it fades out by itself; the interrupt turns the gate off
+  after 2 frames. Voice 2 sounds the same noise with it: their noise
+  generators run out of step, so the two add to about 1.4 times the
+  loudness of one (asked for: 1.5), voice 3 already being at the SID's full
+  volume. Its settings are in memory (36917-36922, below), chosen by ear in
+  `SNDTEST`.
 - Checked in VICE with watchpoints on the SID's frequency and gate
   registers, logging the cycle count: tune 1's notes and gaps (0.426, 0.060,
   0.140, 0.020, 0.279, 0.040, 0.439 s against 0.438, 0.062, 0.125, 0.018,
@@ -383,7 +391,7 @@ number. Keep the Apple's names where the routine is the same (`PS` text,
 | `SYS 36897,X0,Y0,X1,Y1,C` | `LN` | Line: the IBM's `LINE (X0,Y0)-(X1,Y1),C` in fat pixels (Bresenham), into the window, clipped to it. The starbursts (`GOSUB 80`) are 30 of these. Done |
 | `SYS 36900,N` | `SN` | Sound effect N (1-4), waited for. Done |
 | `SYS 36903,N` | `PT` | Tune N (1-4): 1 and 4 waited for, 2 and 3 in the background; a key waiting stops it after the note. Done |
-| `SYS 36906` | `CL` | Click: a thump, lowpassed noise on voice 3 (settings at 36917-36921). Done |
+| `SYS 36906` | `CL` | Click: a thump, lowpassed noise on voices 3 and 2 (settings at 36917-36922). Done |
 
 The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
 `PEEK` and `POKE`:
@@ -395,11 +403,12 @@ The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
 | 36914 (`$9032`) | `$D018` for rows 9-24; equal to 36913 while the split is off |
 | 36915 (`$9033`) | Frame counter, one count a frame |
 | 36916 (`$9034`) | Length of a game frame for `GF`, in 1/300 second (12) |
-| 36917 (`$9035`) | Click: filter cutoff, `$D416` (12) |
-| 36918 (`$9036`) | Click: noise frequency, `$D40F` (24) |
+| 36917 (`$9035`) | Click: filter cutoff, `$D416` (16) |
+| 36918 (`$9036`) | Click: noise frequency, `$D40F` and `$D408` (48) |
 | 36919 (`$9037`) | Click: attack/decay, `$D413` (1) |
 | 36920 (`$9038`) | Click: waveform, `$D412` without the gate (128, noise) |
-| 36921 (`$9039`) | Click: resonance and filter routing, `$D417` (4: voice 3, no resonance) |
+| 36921 (`$9039`) | Click: resonance and filter routing, `$D417` (6: voices 2 and 3, no resonance) |
+| 36922 (`$903A`) | Click: voice 2 too (1), or voice 3 alone (0) |
 
 ## IBM to C64
 
@@ -490,8 +499,8 @@ test; any key returns to the menu, which shows the frame counter; <- quits.
 
 `SNDTEST` keys: 1-4 play the tunes, 5-8 the effects, C clicks; <- quits.
 It lists the click's settings, and Q/A (cutoff), W/S (noise frequency), E/D
-(decay), R (waveform: noise, triangle, saw, pulse) and T/G (resonance) change
-them and click; the values shown are the `POKE`s to bake into `mathlib.s`.
+(decay), R (waveform: noise, triangle, saw, pulse), T/G (resonance) and V
+(voice 2 on or off) change them and click; the values shown are the `POKE`s to bake into `mathlib.s`.
 Load it with `LOAD "SNDTEST",8` and `RUN`, or autostart
 `Math1_C64.d64:sndtest`.
 

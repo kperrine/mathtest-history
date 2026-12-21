@@ -34,11 +34,14 @@ EFFECTS = [(700, 5), (37, 14), (37, 4), (37, 8)]  # SE 1-4: 1440, 1345, 1605, 16
 # speaker's square wave is a 50% pulse at full sustain, with the fastest
 # attack and release.
 SPEAKER = (0x40, 0x00, 0xF0, 0)
-# "Correct!" (SOUND 700,5) is a ding instead of a beep, by request: a
-# triangle an octave up, struck at once and ringing out (decay and release
-# of 750 ms), past the quarter second the program waits for it.
-DING_HZ = 1400
-DING = (0x10, 0x09, 0x09, 0)
+# "Correct!" (SOUND 700,5) is a ding instead of a beep, by request: a bell,
+# voice 1's triangle at 1954 Hz ($8200 on PAL) ring-modulated by voice 3 at
+# $1E00 (451 Hz on PAL, 468 on NTSC), which puts in the clashing overtones
+# of struck metal. Struck at once and ringing out: decay and release of
+# 750 ms, past the quarter second the program waits for it. (Ring
+# modulation needs only voice 3's oscillator, not its sound or gate.)
+DING_HZ = 1954
+DING = (0x14, 0x09, 0x09, 0x1E)
 
 PAL_CLOCK = 985248
 NTSC_CLOCK = 1022727

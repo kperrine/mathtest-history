@@ -47,8 +47,8 @@
 ;                       (MF) are waited for, 2 and 3 (MB) play on while the
 ;                       program goes on. A key that's waiting stops a tune
 ;                       after the note playing, and is left for GET
-;   SYS 36906           Click (the IBM's SOUND 0,...): a light thump, voice 3
-;                       through the low-pass filter (36917-36921)
+;   SYS 36906           Click (the IBM's SOUND 0,...): a light thump, noise on
+;                       voices 3 and 2 through the low-pass filter (36917-36922)
 ;
 ; Locations BASIC may read or set:
 ;   36912 ($9030)  text color for SYS 36870 (C64 color RAM value)
@@ -57,10 +57,12 @@
 ;   36915 ($9033)  frame counter, counts up every frame
 ;   36916 ($9034)  game frame length for SYS 36888, in 1/300 second
 ;   36917 ($9035)  click: filter cutoff (high byte, $D416)
-;   36918 ($9036)  click: voice 3 frequency (high byte; for noise, its color)
+;   36918 ($9036)  click: frequency (high byte; for noise, its color)
 ;   36919 ($9037)  click: attack and decay (sustain is 0, so it fades)
 ;   36920 ($9038)  click: waveform ($80 noise, $10 triangle, $40 pulse)
-;   36921 ($9039)  click: $D417, resonance (high nibble) and voice 3 filtered
+;   36921 ($9039)  click: $D417, resonance (high nibble), voices 2-3 filtered
+;   36922 ($903A)  click: 0 voice 3 alone; else voice 2 too, for about 1.4
+;                  times the loudness (two noises that don't line up)
 ;
 ; Waits count frames: 6/300 second on PAL (50 a second), 5/300 on NTSC
 ; (60 a second), so a wait is exact to a frame on either.
@@ -130,6 +132,11 @@ PWHI1   = SID+3
 VCREG1  = SID+4         ; $41 pulse with the gate on, $40 off
 ATDCY1  = SID+5
 SUREL1  = SID+6
+FREHI2  = SID+8
+PWHI2   = SID+10
+VCREG2  = SID+11        ; the click's second voice
+ATDCY2  = SID+12
+SUREL2  = SID+13
 FRELO3  = SID+14
 FREHI3  = SID+15
 VCREG3  = SID+18        ; $81 noise with the gate on, $80 off
@@ -193,11 +200,12 @@ TOPCS:  .byte D018_A    ; 36913
 BOTCS:  .byte D018_A    ; 36914
 FRAMES: .byte 0         ; 36915
 PERIOD: .byte 12        ; 36916: a game frame, in 1/300 second (25 a second)
-CLKFC:  .byte $0C       ; 36917: the click's cutoff (about 600 Hz on an 8580)
-CLKNF:  .byte $18       ; 36918: its frequency
+CLKFC:  .byte $10       ; 36917: the click's cutoff (low: a thump)
+CLKNF:  .byte $30       ; 36918: its frequency
 CLKAD:  .byte $01       ; 36919: attack 2 ms, decay 24 ms
 CLKWV:  .byte $80       ; 36920: noise
-CLKFR:  .byte $04       ; 36921: no resonance; voice 3 filtered
+CLKFR:  .byte $06       ; 36921: no resonance; voices 2 and 3 filtered
+CLKV2:  .byte 1         ; 36922: voice 2 doubles the click
 
 ; Work space
 ROW:    .byte 0
@@ -295,15 +303,17 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         STA CLICKT
         ; SID: voice 1 a 50% pulse, as the PC speaker's square wave, full
         ; sustain and the fastest attack and release (each entry sets its
-        ; own); voice 3 the click, through the low-pass filter.
+        ; own); voices 3 and 2 the click, through the low-pass filter.
         STA PWLO1
         STA PWLO3
         STA ATDCY1
         STA FRELO3
         STA SUREL3
+        STA SUREL2
         STA CUTLO
         LDA #$08
         STA PWHI1
+        STA PWHI2
         STA PWHI3
         LDA #$F0
         STA SUREL1
@@ -311,6 +321,7 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         STA VCREG1
         STA PCTRL
         LDA #$80
+        STA VCREG2
         STA VCREG3
         LDA #$1F
         STA SIGVOL
@@ -378,6 +389,7 @@ EXIT:   JSR SPLITOFF
         LDA #$40
         STA VCREG1
         LDA #$80
+        STA VCREG2
         STA VCREG3
         LDA #0
         STA SPENA
@@ -1442,6 +1454,7 @@ PLAYER: LDA CLICKT      ; a click ends after its frame
         DEC CLICKT
         BNE PLTUNE
         LDA CLKWV
+        STA VCREG2
         STA VCREG3
 PLTUNE: LDA PLAYNG
         BEQ PLRET
@@ -1561,10 +1574,13 @@ PLWAIT: LDA PLAYNG
 PLGO:   RTS
 
 CLICK:  LDA CLKWV       ; gate off, then the settings, then on: afresh
+        STA VCREG2
         STA VCREG3
-        LDA CLKNF
+        LDA CLKNF       ; voice 2's noise runs out of step with voice 3's,
+        STA FREHI2      ; so the two add to about 1.4 times one
         STA FREHI3
         LDA CLKAD
+        STA ATDCY2
         STA ATDCY3
         LDA CLKFC
         STA CUTHI
@@ -1573,7 +1589,10 @@ CLICK:  LDA CLKWV       ; gate off, then the settings, then on: afresh
         LDA CLKWV
         ORA #$01
         STA VCREG3
-        LDA #2          ; gate off at the second frame tick (it has faded)
+        LDX CLKV2
+        BEQ CLONE
+        STA VCREG2
+CLONE:  LDA #2          ; gate off at the second frame tick (it has faded)
         STA CLICKT
         RTS
 
