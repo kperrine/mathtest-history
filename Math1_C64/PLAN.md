@@ -1,0 +1,325 @@
+# Mathtest 1 for the Commodore 64: port plan
+
+A plan for porting [Version 1](../MATH1) to the C64. Nothing is built yet.
+The [Apple II port](../Math1_Apple2) is the model for tools, conventions and
+this document's layout.
+
+## In short
+
+- **Text mode, not bitmap.** The C64's 40x25 grid of 8x8 characters is the
+  IBM's own grid: the original draws text at `C*8, R*8` on a 320x200 CGA
+  screen, and the C64 screen is 320x200. Coordinates carry over unscaled.
+- **Multicolor character mode** is on everywhere. Each cell is either hi-res
+  (text, one color) or multicolor (4x8 double-wide pixels, background plus
+  three colors), chosen per cell by bit 3 of color RAM. Line art (borders,
+  logo, missile trail, starburst) uses multicolor cells, so red, green and
+  white can share a cell.
+- **Two character sets with a raster split.** Charset A holds the Mathtest
+  font and fixed line-art pieces and serves the whole screen on most screens.
+  On the title and the TEST screens, a raster interrupt gives rows 0-8 their
+  own charset B, most of which is a small bitmap ("the window") that the
+  starburst is plotted into.
+- **Sprites** for the TEST target and the missile. No page flipping, no XOR
+  redraws.
+- **SID** for `SOUND` and `PLAY`, with `PLAY "MB"` tunes played in the
+  background from the interrupt, as the IBM did.
+- **Start from the Apple port's BASIC**, not from GW-BASIC. Applesoft and
+  Commodore BASIC V2 are both Microsoft BASIC: no `ELSE`, two significant
+  letters in variable names, keywords not allowed inside names. The Apple
+  port has already dealt with all of that. Take the program flow from
+  `../Math1_Apple2/mathtest.bas` and the coordinates from
+  `../MATH1/MATH.BAS`, since the C64 needs no 7/8 scaling.
+- Circles at the ends of the starburst lines are left out, as on the Apple.
+
+## Screen model
+
+### Colors
+
+| IBM (CGA palette 0) | C64 | Where it comes from |
+|---|---|---|
+| 0 black | 0 black | `$D021`, background of every cell |
+| 1 green | 5 green | `$D022` (multicolor pattern `01`); color RAM 5 in hi-res cells |
+| 2 red | 2 red | color RAM 2 (multicolor pattern `11` when color RAM is 10) |
+| 3 brown | 1 white | `$D023` (multicolor pattern `10`); color RAM 1 in hi-res cells |
+
+IBM brown is white everywhere: text, the logo, brown lines and the target,
+as on the Apple port. (With multicolor mode on, a hi-res cell's color is
+color RAM bits 0-2, so text could only have used colors 0-7 anyway.)
+
+Multicolor cells are set to color RAM 10 (multicolor, red), so every one can
+show all three IBM colors. Text cells are color RAM 1 (hi-res, white).
+
+### Snapping to cells
+
+Most IBM boxes and fills sit within a pixel of the 8-pixel grid. Snap them to
+cell edges, as the Apple port snapped to screen bytes:
+
+- The thick red boxes on the options screen (`GOSUB 740`) at
+  (87,0)-(231,39), (47,47)-(279,87), (7,95)-(311,135) and (63,143)-(255,190)
+  become (88,0)-(231,39), (48,48)-(279,87), (8,96)-(311,135) and
+  (64,144)-(255,191). Their 8-pixel borders are then whole cells: solid and
+  blank characters only.
+- The logo on the options screen moves from y=9 to y=10, so it uses the same
+  characters as the logo at y=2 one row lower.
+- One-pixel lines that aren't on a cell edge (thin borders, underlines, the
+  launch pad) become characters from charset A (below).
+
+In multicolor cells, vertical lines are 2 pixels wide and snap to even X.
+Where the IBM has two 1-pixel vertical lines of different colors side by side
+(x=6 and x=7 on the goal screen), one fat pixel has to show one of them.
+Horizontal lines keep full resolution.
+
+### Charset A (the whole screen, or rows 9-24 under the split)
+
+Lay it out in ASCII order, code = ASCII - 32, so code 0 is the space. The
+text routine (below) does its own conversion, so the KERNAL's PETSCII-to-
+screen-code mapping doesn't matter; `PRINT` isn't used for game text.
+
+| Codes | What | Count |
+|---|---|---|
+| 0-94 | Font from `SMCHARST.DAT`, ASCII 32-126, all 8 columns (the font only uses colors 0 and 3, so it converts to one bit per pixel) | 95 |
+| | Logo, 16x2 cells, rendered in multicolor from lines 190-270 | 32 |
+| | Thin borders: 8 pieces (4 edges, 4 corners) for each of 7 styles: question/demo-game (white 0-1, red 6), passed (red 0, green 2), demo intro (red 0, green 2, white 4), goal, quit, options outer, options TEST boxes | 56 |
+| | Solid block (hi-res `$FF`, colored by color RAM) | 1 |
+| | One-pixel lines: top line (launch pad, underlines), the double line and blinking square on the options screen, title bands | about 6 |
+| | Missile trail: two column shapes (fat pixels 1-3 and 0-2), each full height and 7 partial heights | 16 |
+| | **Total** | **about 206 of 256** |
+
+The two "TEST" stacks on the title and the diagonal "TEST" on the options
+screen use font letters. The IBM printed them in the ROM font; the Apple port
+also used the Mathtest font.
+
+### Charset B and the top strip (rows 0-8, title and TEST screens only)
+
+Rows and columns in this section count from 0, as screen memory does
+(`GOSUB 9000`'s row 4 is row 3 here).
+
+The starburst runs from the missile tip, (160,18) in the game and demo and
+(155,10) on the title, to random points with x 50-275, y 10-69. That's cells
+6-34 of rows 1-8: 29x8 = 232 cells.
+
+| Codes | What |
+|---|---|
+| 0-231 | **The window**: rows 1-8, columns 6-34, numbered column by column: code = (column - 6) * 8 + (row - 1) |
+| 232-255 | **Static codes** for strip cells outside the window: blank, solid, edge slivers, logo row 0, font letters |
+
+Numbering by columns makes the window an ordinary bitmap. For a pixel at
+(x,y), with 48 <= x <= 279 and 8 <= y <= 71:
+
+    byte = $8800 + (x >> 3 - 6) * 64 + (y - 8)
+
+Each 8-pixel column is 64 consecutive bytes. In a multicolor cell the pixel
+pair is `(x >> 1) & 3`.
+
+**What goes in the strip on each screen**
+
+| Screen | Window | Static codes |
+|---|---|---|
+| Title | Logo row 1, the green blocks' row 1, "By Kenneth Perrine" (row 3), "The C64 Version" (row 5, columns 12-26), missile trail as it climbs | Blank, solid (green blocks of row 0, side bars), the 1-pixel slivers at x=231, 239 and 311, logo row 0 (16 cells), "T" at row 8 columns 3 and 36 (top of each TEST stack). About 21 |
+| Game and demo TEST screens | Starts empty; missile trail as it climbs | Blank, plus font letters for "Missed!" at row 4, columns 0-5 |
+| Every other screen | Split off: charset A everywhere | none |
+
+**Text in the strip** goes through the same text routine: inside the window
+it copies the glyph into the window's bytes and makes the cell hi-res white;
+outside, it reuses or takes a static code holding that glyph.
+
+**Plotting** writes a fat pixel's 2-bit pattern (AND out the pair, OR in the
+pattern) rather than ORing, so a green burst line crossing the white logo
+stays green instead of turning red (`01` OR `10` = `11`). In a hi-res cell
+(text), a fat pixel sets both its bits, in that cell's one color: a burst line
+crossing the author line is white there.
+
+**Entering and leaving the split without a glitch**
+
+Code 0 is blank in both sets: the space in A, and window cell (6,1) in B when
+the window is clear.
+
+1. To enter: rows 0-8 hold code 0 (blank either way); clear charset B; turn
+   the split on; write the window and static codes into rows 0-8; then draw.
+   Content appears as it's drawn, as on the IBM.
+2. To leave: clear charset B; set rows 0-8 to code 0; turn the split off.
+
+### The raster interrupt
+
+- Disable CIA 1's timer interrupt (`$DC0D` = `$7F`) and drive everything
+  from two raster interrupts per frame, through the IRQ vector at `$0314`:
+  - **Line 251** (bottom border, on PAL and NTSC): set `$D018` to the top
+    charset, step the background tune and clicks, then jump to the KERNAL's
+    `$EA31` (keyboard scan, `TI`, `GET` all keep working).
+  - **Line 121**: spin until `$D012` = 122, wait so the write lands in the
+    right border of line 122 (about cycle 58 on PAL), then set `$D018` to
+    charset A and leave through `$EA81`.
+- Line 122 is the last pixel line of row 8; row 9 starts at line 123 (first
+  text row at line 51, with the default vertical scroll of 3). The safe span
+  for the write runs from the right border of line 122 to about cycle 11 of
+  line 123, before row 9's first character fetch: about 20 cycles. The spin
+  costs up to 7, and each sprite on those lines steals a few more. Check it
+  in VICE by changing the border color at the moment of the write.
+- Running the KERNAL handler from line 251 matters: a CIA interrupt in
+  progress at line 121 would delay the split by many lines.
+- The handler reads two bytes, top charset and bottom charset; BASIC turns
+  the split on or off by setting them (`$02`/`$08`, or `$08`/`$08`).
+- `TI` then counts frames: 50 a second on PAL, 60 on NTSC. Read the PAL flag
+  at `$02A6` (678) once and scale delays by it.
+
+## Sprites
+
+| Sprite | What | Notes |
+|---|---|---|
+| Target (two sprites) | "TEST", 9x33, one letter above another: 21 rows plus 12 | White. X = L + 24, Y = 1 + 50; X over 255 sets `$D010` |
+| Missile | 11x27 solid block | One sprite, 11x14, Y-expanded to 28 rows. Flashes red and green each frame by writing its color register, as `PSET`/`PRESET` did |
+
+The missile trail isn't a sprite: it's characters (rows 9-24) and window
+pixels (rows 1-8), red, below the missile, as the IBM's `PSET`/`PRESET`
+order leaves it. The hit test stays on coordinates (`BY < 18`,
+`155 < L < 175`). A small ML routine moves a sprite (`SYS`, below) so the
+game loop doesn't spend BASIC time on `$D010`.
+
+## Sound
+
+- `SOUND F,D`: voice 1, pulse wave at 50% (closest to the PC speaker),
+  frequency register = F * 16777216 / clock (985248 Hz on PAL, 1022727 on
+  NTSC), D/18.2 seconds long. Plays in the foreground.
+- `PLAY`: parse the four tunes at start-up as the Apple port does (its lines
+  9060-9100 and `DATA` 9530-9560 carry over), into note tables that MATHLIB
+  plays from the interrupt. `MB` tunes play in the background while the game
+  goes on, as on the IBM; `MF` tunes wait until they finish.
+- `SOUND 0,...` clicks: a frame of noise on voice 3.
+
+## Keyboard
+
+- `INKEY$` becomes `GET A$`. Shifted letters come back as 193-218: subtract
+  128 to fold them to 65-90, as the Apple port's `GOSUB 30` uppercases.
+- The C64 has no ESC key. Use the **<-** key (top left of the keyboard,
+  where ESC sits on a PC; `GET` returns `CHR$(95)`). Prompts spell it `<-`
+  in the font, as in "Press <- to quit." RETURN and SPACE are unchanged.
+- Optionally disable RUN/STOP in the release (`POKE 808,239`). RUN/STOP plus
+  RESTORE resets the VIC and the IRQ vector, which ends the game.
+
+## Timing
+
+- Delays: `SYS` wait for T hundredths of a second, counted in frames from
+  `TI`, ending early on a key (keyboard buffer count at `$C6`), like the
+  Apple's `CALL 4614`. Counting frames is exact; counting cycles isn't on
+  the C64, because the VIC steals cycles on badlines and for sprites.
+- Keep the Apple port's conventions: an IBM `FOR D = 1 TO N` delay is about
+  N milliseconds; the answer timer gives 1 second a count when fast and 2
+  when slow.
+- The game loop: pace each of the IBM's three frames per target step to whole
+  frames (start at 2 jiffies and tune by playing).
+- `RANDOMIZE TIMER`: `X = RND(-TI)` after the first key wait.
+
+## Memory map
+
+The VIC uses bank 2 (`$8000-$BFFF`): `POKE 56576,(PEEK(56576) AND 252) OR 1`.
+
+| Address | Use |
+|---|---|
+| `$0801-$7FFF` | `MATHTEST` (BASIC) with its variables and strings; MEMTOP set to `$8000` (`POKE 55,0: POKE 56,128: CLR`) |
+| `$8000-$83E7` | Screen; sprite pointers at `$83F8-$83FF` (`POKE 648,128` points the KERNAL at it) |
+| `$8400-$85FF` | Sprite images |
+| `$8800-$8FFF` | Charset B (`$D018` = `$02`) |
+| `$9000-$9FFF` | MATHLIB code and data. The CPU sees RAM here; the VIC sees the character ROM, which it never shows in this layout |
+| `$A000-$A7FF` | Charset A (`$D018` = `$08`), in RAM under BASIC ROM. It's loaded there and never read back by the CPU |
+| `$A800-$BFFF`, `$C000-$CFFF` | Free |
+
+`MATHLIB` is one file loaded at `$9000-$A7FF`. The game loads it itself in
+its first line with the usual idiom,
+`1 IF LD = 0 THEN LD = 1: LOAD "MATHLIB",8,1`: a `LOAD` from a running
+program restarts it from the top with variables kept. MEMTOP must drop to
+`$8000` before any string is made, since `$9000` is inside the default string
+area.
+
+## Machine-language routines (MATHLIB)
+
+Arguments are read after `SYS` with the BASIC ROM's own parser, as the
+Apple port does with `CALL`: `CHKCOM` `$AEFD`, `FRMNUM` `$AD8A`, `GETADR`
+`$B7F7`, `GETBYT` `$B79E`, `FRMEVL` `$AD9E`, `FRESTR` `$B6A3`. A jump table
+at `$9000` keeps the addresses fixed.
+
+| Call | Does |
+|---|---|
+| Init | Bank 2, multicolor mode, colors, sprite images, IRQ handlers (split off) |
+| Text `R,C,S$` | String at row R, column C (1-based, as `GOSUB 9000`): writes codes and color RAM, never scrolls, handles the strip |
+| Fill `R1,C1,R2,C2,code,color` | Rectangle of one character: solid areas, clears, the wipe after a hit |
+| Frame `style` | Thin border pieces for one of the seven styles |
+| Split `screen` | Enter the strip for the title or TEST screen, or leave it (see above) |
+| Line `X0,Y0,X1,Y1,pattern` | Bresenham in fat pixels, into the window |
+| Trail `X,Ytop,Ybottom` | Missile trail: characters in rows 9-24, window pixels in rows 1-8 |
+| Sprite `N,X,Y` | Move a sprite, handling `$D010` |
+| Sound `F,D` / Tune `N` / Click | SID, foreground and background |
+| Wait `T` | T hundredths of a second, or until a key |
+
+## IBM to C64
+
+| IBM (GW-BASIC, CGA 320x200) | C64 |
+|---|---|
+| X and Y coordinates | Unchanged; snapped to cells where within a pixel or two |
+| Text rows 1-25, `GOSUB 9000` | Rows 1-25; text `SYS` |
+| Font from `SMCHARST.DAT` | Charset A, all 8 columns |
+| `LINE ... ,BF` | Fill `SYS` with solid or blank characters |
+| `LINE ... ,B` | Frame `SYS`, multicolor edge characters |
+| Logo, lines 190-270 and `GET`/`PUT ... LG` | 32 multicolor characters in A; on the title, B's static codes and window |
+| `PUT ... ,T,XOR` (target) | Two sprites |
+| `PUT ... ,BM` (missile) | Y-expanded sprite, color flashing; trail in characters and window |
+| Starburst lines | Line `SYS` into the window, under the raster split |
+| `CIRCLE` | Left out |
+| `COLOR C` flashes (3010-3030) | `$D021` |
+| Goal border cycling (3150) | `$D023` for that screen's inner box |
+| `CLS` | Fill `SYS`; split off |
+| `INKEY$` | `GET A$`, uppercased |
+| ESC | The <- key |
+| `SOUND`, `PLAY` | SID; `MB` tunes in the background |
+| `RANDOMIZE TIMER` | `RND(-TI)` |
+| `STR$` leading space | Same on the C64; no change needed (the Apple port had to add it back) |
+| `ON ERROR` (font file missing) | Dropped: the font is in MATHLIB |
+
+## Build
+
+Python 3 only, as for the Apple port. Output: `Math1_C64.d64` holding
+`MATHTEST` (first, so autostart finds it) and `MATHLIB`.
+
+| Tool | Status |
+|---|---|
+| `asm6502.py` | Reuse from `../Math1_Apple2/tools` |
+| Font conversion | Adapt `convert_font` from the Apple `build.py`: keep all 8 columns, ASCII order from code 0 |
+| `cbmbasic.py` | New: BASIC V2 tokenizer (`$0801` load address, line links, keyword tokens `$80-$CB`) |
+| `d64.py` | New: D64 image writer (35 tracks, BAM at 18/0, directory from 18/1) |
+| `charsets.py` | New: renders charset A's logo, border, line and trail pieces, and the title strip's window and static codes, from the IBM coordinates |
+
+Run in VICE: `x64sc -autostart Math1_C64.d64`, and test both `-pal` and
+`-ntsc`.
+
+## Order of work
+
+1. Tools: tokenizer, D64 writer, font conversion. A test program that
+   installs MATHLIB and shows the character set (like `HRCGTEST`).
+2. MATHLIB core: init, text, fill, frame; interrupts with the split off.
+3. The still screens: options, question, passed, goal, quit, demo text.
+4. Sprites and the game loop: target, missile, trail in rows 9-24, timing,
+   keys.
+5. The split: TEST screen first (empty strip, burst, "Missed!"), then the
+   title (logo, author line, TEST stacks).
+6. Sound: SID, `PLAY` tables, background tunes.
+7. Play and tune in VICE on PAL and NTSC; write `README.md` in the Apple
+   port's style, replacing this plan.
+
+## Risks and open questions
+
+- **Split timing** is the one cycle-sensitive part. If sprite DMA on lines
+  121-122 pushes the write out of its window, fall back to a stable-raster
+  (double-interrupt) handler.
+- **Charset B is full on the title**: 232 window codes plus about 21 static
+  codes. Anything more in rows 0-8 there has to go in the window.
+- **BASIC speed**: C64 BASIC is about as fast as Applesoft, but sprites
+  remove the Apple's `XDRAW`s and page flips, so the game loop should have
+  room. Measure early (step 4).
+
+## Decisions
+
+- IBM brown is white (text and line art).
+- The <- key stands in for ESC.
+- The title adds "The C64 Version" under the author line, as the Apple port
+  adds "The Apple II Version" (`GOSUB 9000` row 6, column 13).
+- Both PAL and NTSC are supported: delays, the game's pace, the split's cycle
+  timing and SID frequencies all read the PAL flag at `$02A6`.
