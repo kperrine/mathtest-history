@@ -11,6 +11,10 @@ The table (tunes.bin, included by mathlib.s at TUNES):
   8 bytes   first note of entries 1-8 (note numbers count from 0)
   8 bytes   end of each entry (the number of the note after its last)
   8 bytes   1 if the program waits for the entry (MF), 0 if not (MB)
+  8 bytes   voice 1's waveform for the entry, gate off ($40 pulse, $10
+            triangle; $04 adds ring modulation by voice 3)
+  8 bytes   its attack/decay, then 8 its sustain/release
+  8 bytes   voice 3's frequency (high byte) for ring modulation, 0 if none
   notes     8 bytes each: SID frequency for PAL (lo, hi), for NTSC (lo, hi),
             time on, then time off, in 1/300 second (lo, hi each)
 Entries 1-4 are the tunes (GOSUB 60), 5-8 the effects (GOSUB 50, SE 1-4).
@@ -25,6 +29,16 @@ TUNES = [
     "o3mfml<g8>c4<g8>c4d4g2msf8e8d8c8c4",     # 4: the goal (3060)
 ]
 EFFECTS = [(700, 5), (37, 14), (37, 4), (37, 8)]  # SE 1-4: 1440, 1345, 1605, 1630
+
+# Voices: (waveform, attack/decay, sustain/release, ring partner). The PC
+# speaker's square wave is a 50% pulse at full sustain, with the fastest
+# attack and release.
+SPEAKER = (0x40, 0x00, 0xF0, 0)
+# "Correct!" (SOUND 700,5) is a ding instead of a beep, by request: a
+# triangle an octave up, struck at once and ringing out (decay and release
+# of 750 ms), past the quarter second the program waits for it.
+DING_HZ = 1400
+DING = (0x10, 0x09, 0x09, 0)
 
 PAL_CLOCK = 985248
 NTSC_CLOCK = 1022727
@@ -87,10 +101,15 @@ def ticks(seconds):
 
 def table():
     """The bytes of tunes.bin, and a summary of each entry for the build."""
-    entries = [parse(p) for p in TUNES]
-    entries += [(True, [(f, d / 18.2, 0.0)]) for f, d in EFFECTS]
+    entries = [parse(p) + (SPEAKER,) for p in TUNES]
+    for n, (f, d) in enumerate(EFFECTS):
+        voice = DING if n == 0 else SPEAKER
+        hertz = DING_HZ if n == 0 else f
+        entries.append((True, [(hertz, d / 18.2, 0.0)], voice))
     starts, ends, waits, body, summary = [], [], [], bytearray(), []
-    for wait, notes in entries:
+    voices = []
+    for wait, notes, voice in entries:
+        voices.append(voice)
         starts.append(len(body) // 8)
         for hertz, on, off in notes:
             for value in (sid(hertz, PAL_CLOCK), sid(hertz, NTSC_CLOCK), ticks(on), ticks(off)):
@@ -100,7 +119,10 @@ def table():
         summary.append((len(notes), sum(on + off for _, on, off in notes), wait))
     if len(body) > 256:
         raise ValueError("the note table is over 256 bytes")
-    return bytes(starts + ends + waits) + bytes(body), summary
+    header = starts + ends + waits
+    for i in range(4):
+        header += [v[i] for v in voices]
+    return bytes(header) + bytes(body), summary
 
 
 if __name__ == "__main__":

@@ -47,7 +47,8 @@
 ;                       (MF) are waited for, 2 and 3 (MB) play on while the
 ;                       program goes on. A key that's waiting stops a tune
 ;                       after the note playing, and is left for GET
-;   SYS 36906           Click (the IBM's SOUND 0,...): a frame of noise
+;   SYS 36906           Click (the IBM's SOUND 0,...): a light thump, voice 3
+;                       through the low-pass filter (36917-36921)
 ;
 ; Locations BASIC may read or set:
 ;   36912 ($9030)  text color for SYS 36870 (C64 color RAM value)
@@ -55,6 +56,11 @@
 ;   36914 ($9032)  $D018 for rows 9-24; equal to 36913 when the split is off
 ;   36915 ($9033)  frame counter, counts up every frame
 ;   36916 ($9034)  game frame length for SYS 36888, in 1/300 second
+;   36917 ($9035)  click: filter cutoff (high byte, $D416)
+;   36918 ($9036)  click: voice 3 frequency (high byte; for noise, its color)
+;   36919 ($9037)  click: attack and decay (sustain is 0, so it fades)
+;   36920 ($9038)  click: waveform ($80 noise, $10 triangle, $40 pulse)
+;   36921 ($9039)  click: $D417, resonance (high nibble) and voice 3 filtered
 ;
 ; Waits count frames: 6/300 second on PAL (50 a second), 5/300 on NTSC
 ; (60 a second), so a wait is exact to a frame on either.
@@ -129,7 +135,12 @@ FREHI3  = SID+15
 VCREG3  = SID+18        ; $81 noise with the gate on, $80 off
 ATDCY3  = SID+19
 SUREL3  = SID+20
-SIGVOL  = SID+24        ; volume
+PWLO3   = SID+16
+PWHI3   = SID+17
+CUTLO   = SID+21        ; filter cutoff, low 3 bits
+CUTHI   = SID+22        ; filter cutoff, high 8 bits
+RESFLT  = SID+23        ; resonance, and which voices are filtered
+SIGVOL  = SID+24        ; volume; bit 4: low-pass
 
 ; KERNAL and BASIC ROM
 CINV    = $0314         ; IRQ vector
@@ -182,6 +193,11 @@ TOPCS:  .byte D018_A    ; 36913
 BOTCS:  .byte D018_A    ; 36914
 FRAMES: .byte 0         ; 36915
 PERIOD: .byte 12        ; 36916: a game frame, in 1/300 second (25 a second)
+CLKFC:  .byte $0C       ; 36917: the click's cutoff (about 600 Hz on an 8580)
+CLKNF:  .byte $18       ; 36918: its frequency
+CLKAD:  .byte $01       ; 36919: attack 2 ms, decay 24 ms
+CLKWV:  .byte $80       ; 36920: noise
+CLKFR:  .byte $04       ; 36921: no resonance; voice 3 filtered
 
 ; Work space
 ROW:    .byte 0
@@ -235,6 +251,7 @@ PPHASE: .byte 0             ; 1 while the note sounds, 0 in the gap after it
 PLEFT:  .byte 0, 0          ; time left in the note or gap, 1/300 s, signed
 FOFF:   .byte 0             ; 0 on PAL, 2 on NTSC: which frequency to use
 CLICKT: .byte 0             ; frames left in a click
+PCTRL:  .byte $40           ; voice 1 waveform for the entry playing (gate off)
 
 NONE:   RTS
 
@@ -277,22 +294,25 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         STA PLAYNG
         STA CLICKT
         ; SID: voice 1 a 50% pulse, as the PC speaker's square wave, full
-        ; sustain and the fastest attack and release; voice 3 noise.
+        ; sustain and the fastest attack and release (each entry sets its
+        ; own); voice 3 the click, through the low-pass filter.
         STA PWLO1
+        STA PWLO3
         STA ATDCY1
-        STA ATDCY3
         STA FRELO3
+        STA SUREL3
+        STA CUTLO
         LDA #$08
         STA PWHI1
+        STA PWHI3
         LDA #$F0
         STA SUREL1
-        STA SUREL3
         LDA #$40
         STA VCREG1
-        STA FREHI3
+        STA PCTRL
         LDA #$80
         STA VCREG3
-        LDA #$0F
+        LDA #$1F
         STA SIGVOL
         ; Copy the sprite images to $8400, BASIC ROM out while reading.
         LDA R6510
@@ -354,6 +374,7 @@ EXIT:   JSR SPLITOFF
         LDA #0          ; silence
         STA PLAYNG
         STA SIGVOL
+        STA RESFLT
         LDA #$40
         STA VCREG1
         LDA #$80
@@ -1420,7 +1441,7 @@ PLAYER: LDA CLICKT      ; a click ends after its frame
         BEQ PLTUNE
         DEC CLICKT
         BNE PLTUNE
-        LDA #$80
+        LDA CLKWV
         STA VCREG3
 PLTUNE: LDA PLAYNG
         BEQ PLRET
@@ -1440,7 +1461,7 @@ PLNEXT: LDA PPHASE
         LDA NOTES+6,X   ; the note is over: its gap, if it has one
         ORA NOTES+7,X
         BEQ PLNOTE      ; none (legato): straight on, gate still on
-        LDA #$40
+        LDA PCTRL
         STA VCREG1
         LDA #0
         STA PPHASE
@@ -1461,7 +1482,7 @@ PLNOTE: INC PIDX
         JMP PLLOAD
 PLSTOP: LDA #0
         STA PLAYNG
-        LDA #$40
+        LDA PCTRL
         STA VCREG1
         RTS
 
@@ -1483,7 +1504,8 @@ PLLOAD: JSR RECX
         STA FRELO1
         LDA NOTES+1,Y
         STA FREHI1
-        LDA #$41
+        LDA PCTRL
+        ORA #$01
         STA VCREG1
         CLC
         LDA PLEFT
@@ -1506,9 +1528,18 @@ PLAYE:  SEC
         AND #7
         TAX
         SEI
-        LDA #$40        ; gate off first, so the first note starts afresh
+        LDA PCTRL       ; gate off first, so the first note starts afresh
         STA VCREG1
-        LDA TUNES,X     ; first note
+        LDA TUNES+24,X  ; the entry's waveform, envelope and ring partner
+        STA PCTRL
+        LDA TUNES+32,X
+        STA ATDCY1
+        LDA TUNES+40,X
+        STA SUREL1
+        LDA TUNES+48,X
+        BEQ PLNORG
+        STA FREHI3      ; ring modulation: voice 3's frequency
+PLNORG: LDA TUNES,X     ; first note
         STA PIDX
         LDA TUNES+8,X   ; end
         STA PEND
@@ -1529,18 +1560,28 @@ PLWAIT: LDA PLAYNG
         BNE PLWAIT
 PLGO:   RTS
 
-CLICK:  LDA #$80        ; gate off and on: a fresh burst of noise
+CLICK:  LDA CLKWV       ; gate off, then the settings, then on: afresh
         STA VCREG3
-        LDA #$81
+        LDA CLKNF
+        STA FREHI3
+        LDA CLKAD
+        STA ATDCY3
+        LDA CLKFC
+        STA CUTHI
+        LDA CLKFR
+        STA RESFLT
+        LDA CLKWV
+        ORA #$01
         STA VCREG3
-        LDA #2          ; off at the second frame tick: one frame or so
+        LDA #2          ; gate off at the second frame tick (it has faded)
         STA CLICKT
         RTS
 
-; The note table (tools/tunes.py): first notes, ends and waits for entries
-; 1-8, then 8 bytes a note.
+; The note table (tools/tunes.py): for entries 1-8 their first notes, ends,
+; waits, waveforms, attack/decay, sustain/release and ring partners; then
+; 8 bytes a note.
 TUNES:  .incbin "build/tunes.bin"
-NOTES   = TUNES+24
+NOTES   = TUNES+56
 
 ; ---------------------------------------------------------------- Tables
 
