@@ -249,18 +249,37 @@ missile's color and draws the trail, so BASIC spends no time on `$D010`.
   frequency register = F * 16777216 / clock (985248 Hz on PAL, 1022727 on
   NTSC), D/18.2 seconds long. Plays in the foreground: `SYS SN,SE` (the
   Apple's effect numbers: 1 `SOUND 700,5`, 2 `37,14`, 3 `37,4`, 4 `37,8`).
+- The square-wave sounds (the tunes and effects 2-4) strike at full volume
+  at once and then fall to two-thirds (sustain 10 of 15) over about 2/3
+  second (asked for). No single SID decay rate takes that long for that
+  third: the envelope's 255 to 170 is all in its straight part, which rate
+  12 covers in 0.34 s and 13 in 1.01 s. So each fresh gate decays at 12,
+  and the interrupt switches it to 13 at a knee 0.15 s later. That's
+  0.69 s to two-thirds on PAL (measured in VICE on voice 3, whose envelope
+  can be read back: 170 at 0.70 s) and 0.67 on NTSC. Going from the faster
+  rate to the slower keeps the SID's rate counter from having to wrap.
+  Legato notes keep falling through the note changes; a note after a gap
+  starts afresh. Release is the fastest, as before.
 - "Correct!" (effect 1, the IBM's `SOUND 700,5` beep) is a ding instead:
   a bell, from a classic C64 example (Ken's pick) taken up an octave:
   voice 1's triangle at 3848 Hz (`$FFFF` on PAL, the SID's top, 27 cents
   flat of the octave), ring-modulated by voice 3's oscillator at `$3B00`
   (887 Hz on PAL), which gives struck metal's clashing overtones.
   Attack 0 and decay 9, sustain 0 and release 9 (each about 750 ms), so it
-  strikes and rings away. The gate is on for the
-  IBM's 5/18.2 second and the release rings on past it. Each table entry
-  carries its own waveform, attack/decay, sustain/release and an optional
-  voice 3 frequency for ring modulation (none used yet); the others use the
-  pulse wave with sustain full, like the speaker. A click borrows voice 3's
-  frequency, which the ring needs, but none comes during a ding.
+  strikes and rings away. The gate is on for the IBM's 5/18.2 second and
+  the release rings on past it. To make it louder (asked for: 1.5 times;
+  the volume is already full), voice 2 plays a plain triangle at the same
+  pitch and envelope. A second bell can't be made: ring modulation is
+  wired voice 3 into 1, 1 into 2 and 2 into 3, so two bells would need two
+  modulators. The triangle's 3848 Hz is a frequency the bell leaves out, so
+  the two add in power the same way every time: about 1.4 times as loud.
+- Each table entry carries its own waveform, attack/decay, sustain/release,
+  voice 3 frequency for ring modulation, voice 2 waveform to play along,
+  and knee (the decay after it and its time). Voice 2 is touched only by an
+  entry that uses it, since a background tune may play while a burst
+  clicks; a click resets the sustain the bell gives voice 2. A click
+  borrows voice 3's frequency, which the ring needs, but none comes during
+  a ding.
 - `PLAY`: `tools/tunes.py` turns the four `PLAY` strings (tempo 120;
   `MN` sounds 7/8 of a note, `ML` all of it, `MS` 3/4) and the four effects
   into one note table, `build/tunes.bin`, which `mathlib.s` includes: for

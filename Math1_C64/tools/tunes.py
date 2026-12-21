@@ -15,6 +15,10 @@ The table (tunes.bin, included by mathlib.s at TUNES):
             triangle; $04 adds ring modulation by voice 3)
   8 bytes   its attack/decay, then 8 its sustain/release
   8 bytes   voice 3's frequency (high byte) for ring modulation, 0 if none
+  8 bytes   voice 2's waveform, gate off, to play along with voice 1 at its
+            pitch and envelope (0: voice 2 rests, left to the click)
+  8 bytes   the decay (attack/decay byte) from the knee on, then 8 the time
+            from a fresh gate to the knee in 1/300 second (0: no knee)
   notes     8 bytes each: SID frequency for PAL (lo, hi), for NTSC (lo, hi),
             time on, then time off, in 1/300 second (lo, hi each)
 Entries 1-4 are the tunes (GOSUB 60), 5-8 the effects (GOSUB 50, SE 1-4).
@@ -30,20 +34,35 @@ TUNES = [
 ]
 EFFECTS = [(700, 5), (37, 14), (37, 4), (37, 8)]  # SE 1-4: 1440, 1345, 1605, 1630
 
-# Voices: (waveform, attack/decay, sustain/release, ring partner). The PC
-# speaker's square wave is a 50% pulse at full sustain, with the fastest
-# attack and release.
-SPEAKER = (0x40, 0x00, 0xF0, 0)
+# Voices: (waveform, attack/decay, sustain/release, ring partner, voice 2's
+# waveform, the decay after the knee, seconds from a fresh gate to the knee).
+#
+# The PC speaker's square wave is a 50% pulse. It strikes at full volume at
+# once and then, by request, falls to two-thirds (sustain 10 of 15) over
+# about 2/3 second. No one SID decay rate takes that long for that third
+# (from the envelope's 255 to 170, steps all in its straight part: rate 12
+# takes 0.34 s, 13 takes 1.01 s), so it falls at 12 until a knee at 0.15 s
+# and then at 13: 0.69 s to two-thirds on PAL, 0.67 on NTSC. The knee goes
+# from the faster rate to the slower so the SID's envelope counter never
+# has to wrap. Release is the fastest, as before.
+SPEAKER = (0x40, 0x0C, 0xA0, 0, 0, 0x0D, 0.15)
 # "Correct!" (SOUND 700,5) is a ding instead of a beep, by request: a bell,
 # voice 1's triangle ring-modulated by voice 3, which puts in the clashing
 # overtones of struck metal. It began as $8200 (1954 Hz on PAL) against
 # $1E00 and went up an octave, by request; 3908 Hz is past the SID's top on
 # PAL ($FFFF, 3848 Hz), so it's 3848, 27 cents flat of the octave, against
-# $3B00 (887 Hz on PAL, 921 on NTSC), keeping the old ratio of about 4.3. Struck at once and ringing out: decay and release of
-# 750 ms, past the quarter second the program waits for it. (Ring
-# modulation needs only voice 3's oscillator, not its sound or gate.)
+# $3B00 (887 Hz on PAL, 921 on NTSC), keeping the old ratio of about 4.3.
+# Struck at once and ringing out: decay and release of 750 ms, past the
+# quarter second the program waits for it. (Ring modulation needs only voice
+# 3's oscillator, not its sound or gate.) Louder, by request (1.5 times): the
+# SID's volume is already full, and ring modulation can't be doubled on
+# another voice (voice 1 takes it from voice 3, 2 from 1, 3 from 2, so a
+# second bell would need a third modulator), so voice 2 plays a plain
+# triangle at the same pitch and envelope. Its tone shares no frequency with
+# the bell's (ring modulation leaves out the 3848 Hz itself), so the two add
+# in power every time: about 1.4 times the loudness.
 DING_HZ = 3848
-DING = (0x14, 0x09, 0x09, 0x3B)
+DING = (0x14, 0x09, 0x09, 0x3B, 0x10, 0x09, 0)
 
 PAL_CLOCK = 985248
 NTSC_CLOCK = 1022727
@@ -125,8 +144,9 @@ def table():
     if len(body) > 256:
         raise ValueError("the note table is over 256 bytes")
     header = starts + ends + waits
-    for i in range(4):
+    for i in range(6):
         header += [v[i] for v in voices]
+    header += [ticks(v[6]) for v in voices]
     return bytes(header) + bytes(body), summary
 
 

@@ -126,6 +126,7 @@ CI2PRA  = $DD00         ; bits 0-1: video bank, inverted
 R6510   = $01           ; bit 0: BASIC ROM in
 SID     = $D400         ; voice 1: tunes and effects; voice 3: clicks
 FRELO1  = SID
+FRELO2  = SID+7
 FREHI1  = SID+1
 PWLO1   = SID+2
 PWHI1   = SID+3
@@ -260,6 +261,11 @@ PLEFT:  .byte 0, 0          ; time left in the note or gap, 1/300 s, signed
 FOFF:   .byte 0             ; 0 on PAL, 2 on NTSC: which frequency to use
 CLICKT: .byte 0             ; frames left in a click
 PCTRL:  .byte $40           ; voice 1 waveform for the entry playing (gate off)
+P2CTRL: .byte 0             ; voice 2's waveform with it, 0 if voice 2 rests
+PAD1:   .byte 0             ; its attack/decay at each fresh gate
+PAD2:   .byte 0             ; its decay from the knee on
+PKNEE:  .byte 0             ; time from a fresh gate to the knee, 1/300 s; 0 none
+KLEFT:  .byte 0             ; time left to the knee, 0 when past or none
 
 NONE:   RTS
 
@@ -1456,7 +1462,20 @@ PLAYER: LDA CLICKT      ; a click ends after its frame
         LDA CLKWV
         STA VCREG2
         STA VCREG3
-PLTUNE: LDA PLAYNG
+PLTUNE: LDA KLEFT       ; the knee: the second, slower decay
+        BEQ PLTUN2
+        SEC
+        SBC FRAMET
+        BEQ PLKNEE
+        BCS PLKSET
+PLKNEE: LDA PAD2
+        STA ATDCY1
+        LDY P2CTRL
+        BEQ PLKOFF
+        STA ATDCY2
+PLKOFF: LDA #0
+PLKSET: STA KLEFT
+PLTUN2: LDA PLAYNG
         BEQ PLRET
         SEC
         LDA PLEFT
@@ -1475,7 +1494,7 @@ PLNEXT: LDA PPHASE
         ORA NOTES+7,X
         BEQ PLNOTE      ; none (legato): straight on, gate still on
         LDA PCTRL
-        STA VCREG1
+        JSR SETCTL
         LDA #0
         STA PPHASE
         CLC
@@ -1496,8 +1515,17 @@ PLNOTE: INC PIDX
 PLSTOP: LDA #0
         STA PLAYNG
         LDA PCTRL
-        STA VCREG1
-        RTS
+        JMP SETCTL
+
+; Voice 1's control byte in A (gate in bit 0), and voice 2's with the same
+; gate if it plays along. Keeps X.
+SETCTL: STA VCREG1
+        LDY P2CTRL
+        BEQ SETRT
+        AND #$01
+        ORA P2CTRL
+        STA VCREG2
+SETRT:  RTS
 
 ; X = 8 * PIDX, the note's offset in NOTES.
 RECX:   LDA PIDX
@@ -1507,7 +1535,8 @@ RECX:   LDA PIDX
         TAX
         RTS
 
-; Sound note PIDX: its frequency, gate on, its time added to PLEFT.
+; Sound note PIDX: its frequency, gate on, its time added to PLEFT. After
+; a gap (PPHASE 0) the gate is fresh: the first decay, and the knee's timer.
 PLLOAD: JSR RECX
         TXA
         CLC
@@ -1517,9 +1546,24 @@ PLLOAD: JSR RECX
         STA FRELO1
         LDA NOTES+1,Y
         STA FREHI1
-        LDA PCTRL
+        LDA P2CTRL      ; voice 2 along (a click may be using it if not)
+        BEQ PLLV1
+        LDA NOTES,Y
+        STA FRELO2
+        LDA NOTES+1,Y
+        STA FREHI2
+PLLV1:  LDA PPHASE
+        BNE PLLEG
+        LDA PAD1
+        STA ATDCY1
+        LDY P2CTRL
+        BEQ PLLKN
+        STA ATDCY2
+PLLKN:  LDA PKNEE
+        STA KLEFT
+PLLEG:  LDA PCTRL
         ORA #$01
-        STA VCREG1
+        JSR SETCTL
         CLC
         LDA PLEFT
         ADC NOTES+4,X
@@ -1542,13 +1586,23 @@ PLAYE:  SEC
         TAX
         SEI
         LDA PCTRL       ; gate off first, so the first note starts afresh
-        STA VCREG1
-        LDA TUNES+24,X  ; the entry's waveform, envelope and ring partner
-        STA PCTRL
+        JSR SETCTL
+        LDA TUNES+24,X  ; the entry's waveform, envelope and ring partner,
+        STA PCTRL       ; voice 2's waveform, and the knee
         LDA TUNES+32,X
-        STA ATDCY1
+        STA PAD1
+        LDA TUNES+56,X
+        STA P2CTRL
         LDA TUNES+40,X
         STA SUREL1
+        LDY P2CTRL
+        BEQ PLSR1
+        STA SUREL2
+PLSR1:
+        LDA TUNES+64,X
+        STA PAD2
+        LDA TUNES+72,X
+        STA PKNEE
         LDA TUNES+48,X
         BEQ PLNORG
         STA FREHI3      ; ring modulation: voice 3's frequency
@@ -1559,6 +1613,7 @@ PLNORG: LDA TUNES,X     ; first note
         LDA #0
         STA PLEFT
         STA PLEFT+1
+        STA PPHASE      ; a fresh gate
         TXA
         PHA
         JSR PLLOAD
@@ -1576,6 +1631,9 @@ PLGO:   RTS
 CLICK:  LDA CLKWV       ; gate off, then the settings, then on: afresh
         STA VCREG2
         STA VCREG3
+        LDA #0          ; no sustain (the bell leaves voice 2 its own)
+        STA SUREL2
+        STA FRELO2
         LDA CLKNF       ; voice 2's noise runs out of step with voice 3's,
         STA FREHI2      ; so the two add to about 1.4 times one
         STA FREHI3
@@ -1600,7 +1658,7 @@ CLONE:  LDA #2          ; gate off at the second frame tick (it has faded)
 ; waits, waveforms, attack/decay, sustain/release and ring partners; then
 ; 8 bytes a note.
 TUNES:  .incbin "build/tunes.bin"
-NOTES   = TUNES+56
+NOTES   = TUNES+80
 
 ; ---------------------------------------------------------------- Tables
 
