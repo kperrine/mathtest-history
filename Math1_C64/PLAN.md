@@ -296,15 +296,18 @@ missile's color and draws the trail, so BASIC spends no time on `$D010`.
   passed!") the tune plays once, and any key continues. It starts once the
   screen is drawn: the C64 draws it in a moment, so this sounds the same as
   the IBM, whose tune played in the background while it drew.
-- `SOUND 0,...` clicks: a light thump, noise (frequency `$30`) on voice 3
-  (`SYS CL`) through the SID's lowpass filter (cutoff `$10` of `$FF`, which
-  keeps only the low rumble) with attack 0, decay 1 (about 24 ms) and
-  sustain 0, so it fades out by itself; the interrupt turns the gate off
-  after 2 frames. Voice 2 sounds the same noise with it: their noise
-  generators run out of step, so the two add to about 1.4 times the
-  loudness of one (asked for: 1.5), voice 3 already being at the SID's full
-  volume. Its settings are in memory (36917-36922, below), chosen by ear in
-  `SNDTEST`.
+- `SOUND 0,...` clicks: a light thump built like a SID drum (`SYS CL`).
+  Voice 3 is its snap: noise (frequency `$30`) through the SID's lowpass
+  filter (cutoff `$10` of `$FF`, keeping only the low rumble), attack 0,
+  decay 1 (about 24 ms) and sustain 0, so it fades by itself. Voice 2 is
+  its body, asked for to make it louder: a triangle, unfiltered, from
+  `$0A00` (147 Hz on PAL) falling `$0200` (29 Hz) every frame until it
+  would reach 0, with decay 3 (72 ms) and its release the same, so the
+  gate's end after 2 frames doesn't cut its tail. A tone at a low pitch
+  puts all its power where the ear and the filter keep it, so it's far
+  punchier than a second noise (which gave only about 1.4 times). The
+  settings are in memory (36917-36925, below), chosen by ear in `SNDTEST`.
+  An entry that uses voice 2 (the bell) stops the drum's fall.
 - Checked in VICE with watchpoints on the SID's frequency and gate
   registers, logging the cycle count: tune 1's notes and gaps (0.426, 0.060,
   0.140, 0.020, 0.279, 0.040, 0.439 s against 0.438, 0.062, 0.125, 0.018,
@@ -411,7 +414,7 @@ number. Keep the Apple's names where the routine is the same (`PS` text,
 | `SYS 36897,X0,Y0,X1,Y1,C` | `LN` | Line: the IBM's `LINE (X0,Y0)-(X1,Y1),C` in fat pixels (Bresenham), into the window, clipped to it. The starbursts (`GOSUB 80`) are 30 of these. Done |
 | `SYS 36900,N` | `SN` | Sound effect N (1-4), waited for. Done |
 | `SYS 36903,N` | `PT` | Tune N (1-4): 1 and 4 waited for, 2 and 3 in the background; a key waiting stops it after the note. Done |
-| `SYS 36906` | `CL` | Click: a thump, lowpassed noise on voices 3 and 2 (settings at 36917-36922). Done |
+| `SYS 36906` | `CL` | Click: a thump, a drum's: lowpassed noise on voice 3, a falling low triangle on voice 2 (settings at 36917-36925). Done |
 
 The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
 `PEEK` and `POKE`:
@@ -424,11 +427,14 @@ The jump table has room for 16 entries (`$9000-$902F`); after it, BASIC can
 | 36915 (`$9033`) | Frame counter, one count a frame |
 | 36916 (`$9034`) | Length of a game frame for `GF`, in 1/300 second (12) |
 | 36917 (`$9035`) | Click: filter cutoff, `$D416` (16) |
-| 36918 (`$9036`) | Click: noise frequency, `$D40F` and `$D408` (48) |
+| 36918 (`$9036`) | Click: noise frequency, `$D40F` (48) |
 | 36919 (`$9037`) | Click: attack/decay, `$D413` (1) |
 | 36920 (`$9038`) | Click: waveform, `$D412` without the gate (128, noise) |
-| 36921 (`$9039`) | Click: resonance and filter routing, `$D417` (6: voices 2 and 3, no resonance) |
-| 36922 (`$903A`) | Click: voice 2 too (1), or voice 3 alone (0) |
+| 36921 (`$9039`) | Click: resonance and filter routing, `$D417` (4: voice 3 filtered, no resonance; add 2 to filter voice 2) |
+| 36922 (`$903A`) | Click: voice 2's waveform (16, triangle; 0 silent) |
+| 36923 (`$903B`) | Click: voice 2's starting frequency, high byte (10) |
+| 36924 (`$903C`) | Click: voice 2's attack/decay, its release the same (3) |
+| 36925 (`$903D`) | Click: voice 2's fall a frame, high byte (2) |
 
 ## IBM to C64
 
@@ -518,9 +524,11 @@ goal (cycling its border), demonstration and quit screens; 9 is the split
 test; any key returns to the menu, which shows the frame counter; <- quits.
 
 `SNDTEST` keys: 1-4 play the tunes, 5-8 the effects, C clicks; <- quits.
-It lists the click's settings, and Q/A (cutoff), W/S (noise frequency), E/D
-(decay), R (waveform: noise, triangle, saw, pulse), T/G (resonance) and V
-(voice 2 on or off) change them and click; the values shown are the `POKE`s to bake into `mathlib.s`.
+It lists the click's nine settings with the keys beside each: Q/A cutoff,
+W/S noise frequency, E/D noise decay, R noise waveform, T/G resonance, V
+drum waveform (off, triangle, saw, pulse, noise), Y/H drum pitch, U/J drum
+decay, I/K drum fall; F puts voice 2 through the filter or not. Each change
+clicks, and the values shown are the `POKE`s to bake into `mathlib.s`.
 Load it with `LOAD "SNDTEST",8` and `RUN`, or autostart
 `Math1_C64.d64:sndtest`.
 

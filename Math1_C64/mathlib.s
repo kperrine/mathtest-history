@@ -47,8 +47,9 @@
 ;                       (MF) are waited for, 2 and 3 (MB) play on while the
 ;                       program goes on. A key that's waiting stops a tune
 ;                       after the note playing, and is left for GET
-;   SYS 36906           Click (the IBM's SOUND 0,...): a light thump, noise on
-;                       voices 3 and 2 through the low-pass filter (36917-36922)
+;   SYS 36906           Click (the IBM's SOUND 0,...): a light thump, a drum's:
+;                       noise on voice 3 through the low-pass filter, and a
+;                       low tone on voice 2 falling in pitch (36917-36925)
 ;
 ; Locations BASIC may read or set:
 ;   36912 ($9030)  text color for SYS 36870 (C64 color RAM value)
@@ -57,12 +58,16 @@
 ;   36915 ($9033)  frame counter, counts up every frame
 ;   36916 ($9034)  game frame length for SYS 36888, in 1/300 second
 ;   36917 ($9035)  click: filter cutoff (high byte, $D416)
-;   36918 ($9036)  click: frequency (high byte; for noise, its color)
-;   36919 ($9037)  click: attack and decay (sustain is 0, so it fades)
-;   36920 ($9038)  click: waveform ($80 noise, $10 triangle, $40 pulse)
-;   36921 ($9039)  click: $D417, resonance (high nibble), voices 2-3 filtered
-;   36922 ($903A)  click: 0 voice 3 alone; else voice 2 too, for about 1.4
-;                  times the loudness (two noises that don't line up)
+;   36918 ($9036)  click: voice 3's frequency (high byte; for noise, its color)
+;   36919 ($9037)  click: voice 3's attack and decay (sustain 0: it fades)
+;   36920 ($9038)  click: voice 3's waveform ($80 noise, $10 triangle, ...)
+;   36921 ($9039)  click: $D417, resonance (high nibble) and which voices are
+;                  filtered (4 voice 3, 2 voice 2)
+;   36922 ($903A)  click: voice 2's waveform ($10 triangle, ...; 0 silent)
+;   36923 ($903B)  click: voice 2's starting frequency (high byte)
+;   36924 ($903C)  click: voice 2's attack and decay (its release the same)
+;   36925 ($903D)  click: voice 2's fall, taken off its frequency (high
+;                  byte) each frame until it would reach 0
 ;
 ; Waits count frames: 6/300 second on PAL (50 a second), 5/300 on NTSC
 ; (60 a second), so a wait is exact to a frame on either.
@@ -205,8 +210,11 @@ CLKFC:  .byte $10       ; 36917: the click's cutoff (low: a thump)
 CLKNF:  .byte $30       ; 36918: its frequency
 CLKAD:  .byte $01       ; 36919: attack 2 ms, decay 24 ms
 CLKWV:  .byte $80       ; 36920: noise
-CLKFR:  .byte $06       ; 36921: no resonance; voices 2 and 3 filtered
-CLKV2:  .byte 1         ; 36922: voice 2 doubles the click
+CLKFR:  .byte $04       ; 36921: no resonance; voice 3 filtered
+CLK2W:  .byte $10       ; 36922: voice 2 a triangle, the drum's body
+CLK2F:  .byte $0A       ; 36923: from $0A00, 147 Hz on PAL
+CLK2A:  .byte $03       ; 36924: attack 2 ms, decay 72 ms
+CLK2S:  .byte $02       ; 36925: falling $0200 (29 Hz) a frame
 
 ; Work space
 ROW:    .byte 0
@@ -266,6 +274,8 @@ PAD1:   .byte 0             ; its attack/decay at each fresh gate
 PAD2:   .byte 0             ; its decay from the knee on
 PKNEE:  .byte 0             ; time from a fresh gate to the knee, 1/300 s; 0 none
 KLEFT:  .byte 0             ; time left to the knee, 0 when past or none
+C2FREQ: .byte 0             ; the click's voice 2 frequency (high byte)
+C2SWP:  .byte 0             ; its fall a frame, 0 when done
 
 NONE:   RTS
 
@@ -1455,13 +1465,26 @@ PLRTS:  RTS
 ; ---------------------------------------------------------------- Sound
 
 ; The player, once a frame from the interrupt.
-PLAYER: LDA CLICKT      ; a click ends after its frame
+PLAYER: LDA C2SWP       ; the click's drum falls in pitch
+        BEQ PLCLK
+        LDA C2FREQ
+        SEC
+        SBC C2SWP
+        BCC PLSWE       ; past 0: the fall is done
+        BEQ PLSWE
+        STA C2FREQ
+        STA FREHI2
+        BNE PLCLK       ; always
+PLSWE:  LDA #0
+        STA C2SWP
+PLCLK:  LDA CLICKT      ; a click ends after its frame
         BEQ PLTUNE
         DEC CLICKT
         BNE PLTUNE
         LDA CLKWV
-        STA VCREG2
         STA VCREG3
+        LDA CLK2W       ; voice 2 releases at its decay's rate
+        STA VCREG2
 PLTUNE: LDA KLEFT       ; the knee: the second, slower decay
         BEQ PLTUN2
         SEC
@@ -1598,6 +1621,8 @@ PLAYE:  SEC
         LDY P2CTRL
         BEQ PLSR1
         STA SUREL2
+        LDY #0          ; voice 2 is the entry's: the click's fall stops
+        STY C2SWP
 PLSR1:
         LDA TUNES+64,X
         STA PAD2
@@ -1629,16 +1654,12 @@ PLWAIT: LDA PLAYNG
 PLGO:   RTS
 
 CLICK:  LDA CLKWV       ; gate off, then the settings, then on: afresh
-        STA VCREG2
         STA VCREG3
-        LDA #0          ; no sustain (the bell leaves voice 2 its own)
-        STA SUREL2
-        STA FRELO2
-        LDA CLKNF       ; voice 2's noise runs out of step with voice 3's,
-        STA FREHI2      ; so the two add to about 1.4 times one
+        LDA CLK2W
+        STA VCREG2
+        LDA CLKNF       ; voice 3: noise, the drum's snap
         STA FREHI3
         LDA CLKAD
-        STA ATDCY2
         STA ATDCY3
         LDA CLKFC
         STA CUTHI
@@ -1647,10 +1668,23 @@ CLICK:  LDA CLKWV       ; gate off, then the settings, then on: afresh
         LDA CLKWV
         ORA #$01
         STA VCREG3
-        LDX CLKV2
+        LDA CLK2W       ; voice 2: a low tone falling in pitch, its body
         BEQ CLONE
+        LDA #0
+        STA FRELO2
+        LDA CLK2F
+        STA FREHI2
+        STA C2FREQ
+        LDA CLK2A
+        STA ATDCY2
+        AND #$0F        ; release as fast as the decay, so the gate's end
+        STA SUREL2      ; (after 2 frames) doesn't cut its tail
+        LDA CLK2S
+        STA C2SWP
+        LDA CLK2W
+        ORA #$01
         STA VCREG2
-CLONE:  LDA #2          ; gate off at the second frame tick (it has faded)
+CLONE:  LDA #2          ; gate off at the second frame tick
         STA CLICKT
         RTS
 
