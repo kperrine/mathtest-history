@@ -61,7 +61,7 @@ def thick(x1, y1, x2, y2):
 
 
 # Screens and their steps. Coordinates are MATH.BAS's, except where noted
-# "snapped": moved a pixel or so onto the 8-pixel grid (PLAN.md, "Snapping").
+# "snapped": moved a pixel or so onto the 8-pixel grid (README.md, "The screen").
 SCREENS = {
     "TITLE": [  # 150-180, 190-270, 390
         [("fill", 0, 0, 79, 15, 1), ("fill", 239, 0, 319, 15, 1),

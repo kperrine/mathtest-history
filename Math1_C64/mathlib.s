@@ -1,7 +1,7 @@
 ; MATHLIB: machine language for the C64 port of Mathtest 1.
 ;
 ; Loaded at $9000; charset A follows at $A000 and data at $A800 (see
-; PLAN.md, "Memory map"). The jump table keeps each entry at a fixed
+; README.md, "Memory map"). The jump table keeps each entry at a fixed
 ; address for SYS. Arguments after SYS are read with the BASIC ROM's own
 ; parser, so any expressions work.
 ;
@@ -76,7 +76,7 @@
 
         .org $9000
 
-; Memory (PLAN.md, "Memory map")
+; Memory (README.md, "Memory map")
 SCREEN  = $8000         ; screen in bank 2
 COLRAM  = $D800         ; color RAM
 D018_A  = $08           ; $D018: screen $8000, charset A at $A000
@@ -101,7 +101,7 @@ SPRIMG  = 16            ; pointer to $8400: ($8400 - $8000) / 64
 SOLID   = 95            ; hi-res $FF
 TRAIL   = 224           ; missile trail: 4 shapes of 8 (tools/build.py)
 
-; Colors (PLAN.md, "Colors")
+; Colors (README.md, "The screen")
 BLACK   = 0
 WHITE   = 1             ; IBM brown
 RED     = 2
@@ -180,7 +180,7 @@ GPTR    = $57           ; a glyph to copy (BASIC's math work space, free
 BPTR    = $59           ;   during a SYS once its arguments are read);
 BUFP    = $5B           ;   into charset B; into CODEBUF
 
-; Raster lines (PLAN.md, "The raster interrupt")
+; Raster lines (README.md, "The top strip and the raster split")
 LINEBOT = 251           ; below the last text row: top charset, KERNAL work
 LINETOP = 120           ; two lines before the switch at the end of line 122
 LINESW  = 122           ; last pixel line of row 8

@@ -1,0 +1,332 @@
+# Mathtest 1 for the Commodore 64
+
+A port of [Version 1](../MATH1) to the Commodore 64. The whole game is
+ported to Commodore BASIC V2 with a machine-language library: title screen,
+options, multiplication and division problems, blasting the TEST, the
+demonstration and the quit screens, with sound on the SID. It runs on PAL
+and NTSC machines, and has been played and tuned in the
+[VICE](https://vice-emu.sourceforge.io/) emulator along the way.
+
+## How this port came about
+
+Kenneth Perrine started Mathtest in middle school on an IBM PC. After the
+[Apple II port](../Math1_Apple2) was done, he wanted Mathtest on the
+Commodore 64 too: a machine that sits at the forefront of retro computing
+today, with a large community still playing, building hardware and writing
+software for it. The port was made in 2026, with the help of
+[Claude Code](https://claude.com/claude-code), Anthropic's AI coding
+assistant.
+
+The work was again a conversation over many rounds. It began with a
+question of feasibility: how many of the C64's 256 characters would the
+Mathtest font leave spare for line art? Kenneth then asked whether
+characters could be double-wide and suggested that, with a raster
+interrupt, the logo and the starburst could be drawn in double-wide pixels
+with no real drawback. That became the port's design: multicolor
+characters, with a second character set under a raster split for the top
+of the screen. He also made the other design calls:
+- white for the IBM's brown, as on the Apple;
+- the <- key, top left where a PC has ESC, in place of ESC;
+- "The C64 Version" under the author line on the title;
+- support for both PAL and NTSC machines.
+
+He played each build in VICE and reported what he saw and heard: the
+missile on the pad flashing too slowly, a trail that stopped short of the
+top of the screen, a trail a pixel wider above the split than below it, an
+outline that should sit flush with the box beside it. The sound was tuned
+by ear the same way. The click became a light thump and then a small drum.
+The "Correct!" beep became a bell, from a classic ring-modulation example
+he brought, taken up an octave and made louder. The square-wave tunes were
+given an envelope that eases off after the first strike. Each report drove
+the next round of changes.
+
+Claude Code wrote the code and the tools: the BASIC port, by way of the
+Apple port's Applesoft, which had already dealt with the traps the two
+Microsoft BASICs share; `MATHLIB`, the 6502 library behind it; and the
+Python tools that build the disk. Unlike on the Apple port, it could run
+the machine itself. It installed VICE and drove it through VICE's remote
+monitor to check its work:
+- it played through the game by typing into the keyboard buffer, and read
+  the screen back from memory to see where the program was;
+- it measured screenshots pixel by pixel: the width of the missile's trail
+  on every line, and the split for stray lines with sprites crossing it;
+- it set watchpoints on the SID's registers and timed each note and gap
+  against the machine's cycle counter;
+- it read a voice's envelope back from the SID to check how a sound fades;
+- it measured the game loop's pace in frames on PAL and NTSC.
+
+Its runs were silent, though. How the sounds actually sounded, and how the
+game felt to play, came from Kenneth's runs.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `mathtest.bas` | The game, in BASIC V2. Line numbers follow `../MATH1/MATH.BAS` where they can |
+| `mathlib.s` | `MATHLIB`: text, fill, line art, waits, sprites, the game frame, the raster split, lines, and the SID player (6502 assembly) |
+| `chartest.bas` | Character set test: the font in text and multicolor cells, and the codes `GET` returns |
+| `arttest.bas` | Line art test: each screen's art and text, and the split's timing |
+| `sndtest.bas` | Sound test: each tune and effect, and the click's settings to tune by ear |
+| `tools/build.py` | Builds everything into `Math1_C64.d64` |
+| `tools/art.py` | Each screen's line art, from the IBM's `LINE` commands, as characters |
+| `tools/tunes.py` | The `PLAY` tunes and `SOUND` effects as `MATHLIB`'s note table (`python3 tools/tunes.py` lists the notes) |
+| `tools/cbmbasic.py` | BASIC V2 tokenizer, with a check of variable names |
+| `tools/d64.py` | D64 disk image writer and reader |
+| `Math1_C64.d64` | The built disk: `MATHTEST`, `CHARTEST`, `ARTTEST`, `SNDTEST`, `MATHLIB` |
+
+The build needs only Python 3, and uses the Apple port's 6502 assembler
+(`../Math1_Apple2/tools/asm6502.py`):
+
+    python3 tools/build.py
+
+The font comes straight from `../MATH1/SMCHARST.DAT`, all 8 columns of it.
+The C64's screen is 320x200 like the IBM's CGA screen, and its 40x25 grid
+of 8x8 characters is the grid the IBM drew text on, so the IBM's
+coordinates carry over unscaled. `tools/cbmbasic.py` follows the ROM's own
+rules (keywords are found even inside names), and the build stops on two
+variable names BASIC would take as one, such as `TR` and `TRY`, or on a
+name starting with the reserved `TI` or `ST`.
+
+## Running it
+
+`MATHTEST` is the first file on the disk, so `LOAD "*",8` and `RUN` start
+it, as does autostarting the disk in an emulator. It shows a loading bar
+and loads `MATHLIB` itself. In VICE, for normal speed with quick disk
+loading:
+
+    x64sc -default -pal +drive8truedrive -trapdevice8 -autostart Math1_C64.d64
+
+Use `-ntsc` for an NTSC machine. Without `-trapdevice8`, VICE's own disk
+device is off and the game's `LOAD "MATHLIB"` says DEVICE NOT PRESENT. In
+VICE's usual keymap the <- key is ~ (Shift+`) or End.
+
+## How the port maps the IBM version
+
+| IBM (GW-BASIC, CGA 320x200) | C64 (BASIC V2, multicolor text 320x200) |
+|---|---|
+| X and Y coordinates | Unchanged; snapped to character cells where within a pixel or two |
+| Colors 1, 2, 3 (green, red, brown) | Green, red, white |
+| Font from `SMCHARST.DAT`, `GOSUB 9000` | Characters in RAM; `SYS PS,R,C,S$` |
+| `LINE ... ,B` and other line art | Drawn by the build from the IBM's own commands and cut into characters; `SYS AR,N` |
+| `LINE ... ,BF` at run time (`CLS`, the wipe) | `SYS FI,X1,Y1,X2,Y2,C` on whole cells |
+| `PUT ... ,T,XOR` (the target) | Two sprites |
+| `PUT ... ,BM` (the missile) | Two sprites flashing red and green; a red trail in characters |
+| Starburst lines | `SYS LN,...` into a small bitmap made of characters, under a raster split |
+| `CIRCLE` | Left out, as on the Apple |
+| `COLOR` flashes, goal border cycling | The background and multicolor registers |
+| `CLS` | `GOSUB 20`: sprites and the split off, then a fill |
+| `INKEY$` | `GOSUB 30`: `GET`, uppercased |
+| ESC | The <- key; "Press <- to quit" |
+| `SOUND F,D` / `PLAY` | The SID; the `PLAY` tunes worked out by the build into a note table, played by the interrupt; `MB` tunes play on in the background, as on the IBM |
+| `SOUND 0,...` (clicks) | A short drum on the SID |
+| `RANDOMIZE TIMER` | `RND(-TI)` after the first key wait |
+| `STR$` leading space | The same; nothing to change |
+| `ON ERROR` (font file missing) | Dropped: the font is in `MATHLIB` |
+
+The program flow comes from the Apple port, with the changes made while
+playing it: any key but <- fires the missile, on the title D starts the
+demonstration, Q quits and any other key goes to the options; the missile
+climbs one step higher before a miss; the pause after "Correct!" is 0.8
+seconds; a key stops a tune after its note. What the Apple left out or
+moved only for its smaller screen comes back, such as the "Press <- to
+quit" prompts on the 25th row.
+
+## The screen
+
+The whole game runs in text mode with multicolor characters on. Each cell
+is either hi-res (one color, 8 pixels across) or multicolor (two-wide
+pixels in the background and three colors), chosen by its color RAM. Text
+is hi-res white. Line art with more than one color in a cell is
+multicolor, set up so that every multicolor cell can show the IBM's
+green, red and white: pattern `01` is green, `10` white and `11` red.
+
+**Line art from the IBM's own commands.** `tools/art.py` holds each
+screen's `LINE` commands from `MATH.BAS` as steps, in the order the IBM drew
+them. The build replays each step on a model of the CGA screen and turns
+every cell it changed into a character: blank, a hi-res character where
+the cell has one color (so 1-pixel lines keep their place), or a
+multicolor one. Identical cells share a character. `MATHLIB` replays a step
+as runs of characters. Character set A ends up with the font (95), a solid
+block, 107 pieces of line art and 32 for the missile's trail: 235 of 256.
+
+**Snapping to cells.** Most IBM boxes sit within a pixel of the 8-pixel
+grid; those were moved onto it, so the options screen's thick red borders
+are whole solid cells, and its outline comes down a pixel to sit flush
+with the box beside it. In multicolor cells, vertical lines are two pixels
+wide on even x.
+
+### The top strip and the raster split
+
+The starbursts are the one thing characters can't hold: 30 random lines
+across the top of the screen. On the title and the TEST screens a raster
+interrupt gives rows 0-8 a second character set, B. Most of it, 232
+characters, is laid out once on rows 1-8, columns 6-34, numbered column by
+column, so the characters' bytes form an ordinary bitmap ("the window")
+that lines are plotted into in fat pixels. The other 24 are handed out as
+needed for what's already drawn in the strip outside the window (the
+logo's top row, the green blocks, the tops of the title's TEST stacks,
+"Missed!").
+
+`SYS SB` turns the split on over a screen already drawn: it copies what
+rows 0-8 show into set B, so nothing changes on screen, then switches
+during the bottom border. Text, fills and the missile's trail go into the
+window while the split is on. A plotted line writes its pixel's color
+rather than ORing it in, so a green line crossing the white logo stays
+green.
+
+The interrupt comes twice a frame. Line 251, in the bottom border, sets the
+top character set, steps the sound and then runs the KERNAL's usual handler
+(keyboard, `TI`). Line 120 waits for line 122 and switches to set A in the
+gap between row 8's last character fetch and row 9's first. Checked in VICE
+on PAL and NTSC, with the missile's sprites crossing the split: no stray
+line, even with the switch moved 10 cycles later.
+
+## Sprites and the game loop
+
+The TEST target is two sprites made from the font's T, E, S, T, and the
+missile two more. The missile flashes red and green every frame, as the
+IBM's `PSET` and `PRESET` did, over a red trail drawn in characters below
+the split and in the window above it. The trail and the missile are 10
+pixels wide from an even x (the IBM's are 11): the window's fat pixels
+start on even x, so an 11-wide trail came out a pixel wider above the
+split than below it.
+
+`SYS GF,L,BY` is one game frame: it waits for the frame tick 12/300 second
+after the last, then moves the target and the missile, flips the missile's
+color and draws the new rows of trail. That is 25 game frames a second on
+PAL and NTSC alike, and the sprites move during the bottom border, unseen.
+The BASIC between frames has to stay within about a frame, so the loops
+check the keyboard buffer with `PEEK` and only call `GET` when a key is
+waiting. Measured in VICE, the game, title and demo loops keep that pace.
+The fired missile climbs 5 pixels a frame, and on the title it sits on the
+pad for about 10 seconds, flashing every frame, before it rises.
+
+Waits count frames (6/300 second on PAL, 5/300 on NTSC), so they're exact
+on both. Counting cycles, as the Apple port does, isn't exact on the C64:
+the video chip steals cycles for badlines and sprites.
+
+## Sound
+
+`tools/tunes.py` turns the IBM's four `PLAY` strings and four `SOUND`
+effects into one note table: for each note a SID frequency for PAL and for
+NTSC, and its time on and the gap after it. Nothing is parsed at start-up
+(the Apple port learned that parsing in BASIC took seconds). The line-251
+interrupt plays the table, so the two tunes after a hit play on while the
+game continues, as `PLAY "MB"` did on the IBM; the new game's and the
+goal's tunes are waited for. Checked with watchpoints on the SID, the
+notes and gaps come within a frame of the table.
+
+The sounds were then tuned by ear:
+- **The tunes and low effects** are a square wave, like the PC speaker,
+  that strikes at full volume and eases to two-thirds over about 2/3
+  second. No single SID decay rate takes that long, so the interrupt
+  switches from a faster rate to a slower one 0.15 second in.
+- **"Correct!"** is a bell. Voice 1's triangle wave is ring-modulated by
+  voice 3, which gives the clashing overtones of struck metal, at 3848 Hz:
+  the SID's top note on PAL, a quarter-semitone short of the octave asked
+  for. Voice 2 adds a plain triangle at the same pitch to make it louder;
+  the volume was already full, and ring modulation can't be doubled, since
+  each voice can only be modulated by the one before it.
+- **The clicks** of the starbursts (`SOUND 0` on the IBM) are a light drum:
+  filtered noise on voice 3 for the snap, and on voice 2 a low triangle
+  falling in pitch each frame for the body.
+
+`SNDTEST` lists the click's nine settings (filter cutoff, noise pitch and
+decay, waveforms, resonance, the drum's pitch, decay and fall), with keys
+to change each and hear the result. The values it shows are the `POKE`s
+below.
+
+## Machine-language routines (MATHLIB)
+
+`MATHLIB` is loaded at `$9000`. Its routines read their arguments after
+`SYS` with the BASIC ROM's own parser, as the Apple port's do after `CALL`,
+so any expressions work as arguments. A jump table keeps their addresses
+fixed. `mathtest.bas` calls them through variables set up at lines
+9004-9014, so its code reads `SYS PS,6,3,"Correct!"`; BASIC also finds a
+variable faster than it reads a number.
+
+| Call | Name in `mathtest.bas` | Does |
+|---|---|---|
+| `SYS 36864` | | Set up: video bank 2, multicolor mode, colors, a clear screen, the raster interrupt, the SID |
+| `SYS 36867` | `XT` | Back to the normal C64 screen and interrupt, before `END` |
+| `SYS 36870,R,C,S$` | `PS` | Text at row `R` (1-25), column `C` (1-40) in the Mathtest font. Spaces blank their cells |
+| `SYS 36873,X1,Y1,X2,Y2,C` | `FI` | Fill the cells covering the rectangle, solid in IBM color `C` or blank for 0 |
+| `SYS 36876,N` | `AR` | Draw line-art step `N` (the build lists them) |
+| `SYS 36879,T` | `WT` | Wait `T` hundredths of a second, or until a key is waiting (it's left to read) |
+| `SYS 36882` | `WO` | Go on with the last wait for the time it had left |
+| `SYS 36885,X,YB,M` | `GS` | Set up the target and missile sprites, the missile at IBM x `X` (162 in the game, 156 on the title) with its trail down to y `YB`; `M` is the sprite enable mask |
+| `SYS 36888,L,BY` | `GF` | A game frame: the target to x `L`, the missile to y `BY`, its color flipped, its trail drawn |
+| `SYS 36891` | `SB` | Split on: rows 0-8 become the top strip |
+| `SYS 36894` | `SL` | Split off |
+| `SYS 36897,X0,Y0,X1,Y1,C` | `LN` | The IBM's `LINE (X0,Y0)-(X1,Y1),C`, into the window |
+| `SYS 36900,N` | `SN` | Sound effect `N` (1-4), waited for |
+| `SYS 36903,N` | `PT` | Tune `N` (1-4): 1 and 4 waited for, 2 and 3 in the background. A key waiting stops it after the note |
+| `SYS 36906` | `CL` | Click |
+
+After the jump table, BASIC can `PEEK` and `POKE`:
+
+| Location | Holds |
+|---|---|
+| 36912 | Text color for `PS` (a color RAM value; 1, white) |
+| 36913 | The top character set (`$D018`), written every frame |
+| 36914 | The bottom character set; equal to 36913 while the split is off |
+| 36915 | Frame counter |
+| 36916 | Length of a game frame, in 1/300 second (12) |
+| 36917 | Click: filter cutoff (16) |
+| 36918 | Click: noise frequency, high byte (48) |
+| 36919 | Click: noise attack/decay (1) |
+| 36920 | Click: noise waveform (128) |
+| 36921 | Click: resonance and filtered voices (4: voice 3; add 2 for voice 2) |
+| 36922 | Click: the drum's waveform (16, triangle; 0 for none) |
+| 36923 | Click: the drum's starting frequency, high byte (10, 147 Hz on PAL) |
+| 36924 | Click: the drum's attack/decay, its release the same (3) |
+| 36925 | Click: the drum's fall each frame, high byte (2) |
+
+## Memory map
+
+The video chip uses bank 2, `$8000-$BFFF`.
+
+| Address | Use |
+|---|---|
+| `$0801-$7FFF` | `MATHTEST` (about 11.5 KB) with its variables and strings, kept below `$8000` (`POKE 55,0: POKE 56,128: CLR`) |
+| `$8000-$83FF` | Screen and sprite pointers |
+| `$8400-$85FF` | Sprite images |
+| `$8800-$8FFF` | Character set B, for the top strip |
+| `$9000-$9DF9` | `MATHLIB`'s code and note table. The interrupt plays the table, so it's here rather than under the BASIC ROM |
+| `$A000-$A7FF` | Character set A, in the RAM under the BASIC ROM, which the video chip sees and the CPU never reads back |
+| `$A800-$AE86` | `MATHLIB`'s data under the BASIC ROM: sprite images and the line-art steps, read with the ROM switched out |
+| `$C000-$C167` | The strip's characters while `SYS SB` makes them |
+
+`MATHLIB` is one file, `$9000-$AE86`. The game loads it from its first
+lines with `LOAD "MATHLIB",8,1`: a `LOAD` from a running program starts it
+again from the top with its variables kept, and `LD` says it's done. The
+string area must drop below `$8000` before any string is made, since
+`$9000` is inside BASIC's usual memory.
+
+## Testing in VICE
+
+`brew install vice` gives `x64sc`, `c1541` and `petcat`. To run a build and
+save a screenshot without touching it:
+
+    x64sc -default -pal -warp -limitcycles 40000000 \
+          -exitscreenshot shot.png -autostart Math1_C64.d64
+
+VICE won't overwrite an existing screenshot, so delete it first. To play
+through the game from a script, start VICE with `-remotemonitor` and talk
+to it on 127.0.0.1:6510: `keybuf x` types, `m 0039 003a` reads the BASIC
+line running, `m 8000 83e7` reads the screen, `screenshot "name.png" 2`
+saves one, and `warp off` gives real time after a warped load. The screens
+clear the keyboard buffer once they're drawn, so wait for a screen's key
+loop before typing. With `-sounddev dummy` (silent) the SID's envelope
+reads back as 0, so checking how a sound fades needs sound on, sent to a
+file: `-sound -sounddev wav -soundarg out.wav`.
+
+The test programs on the disk:
+- `CHARTEST`: the character set, and the code of each key pressed.
+- `ARTTEST`: keys 1-8 show the title, options, question, TEST ground,
+  passed, goal, demonstration and quit screens; 9 tests the split.
+- `SNDTEST`: keys 1-4 play the tunes, 5-8 the effects, C clicks. Q/A, W/S,
+  E/D, R, T/G, V, Y/H, U/J and I/K change the click's settings and F filters
+  the drum or not.
+
+<- quits each of them.
