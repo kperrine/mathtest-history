@@ -35,13 +35,15 @@ EFFECTS = [(700, 5), (37, 14), (37, 4), (37, 8)]  # SE 1-4: 1440, 1345, 1605, 16
 # attack and release.
 SPEAKER = (0x40, 0x00, 0xF0, 0)
 # "Correct!" (SOUND 700,5) is a ding instead of a beep, by request: a bell,
-# voice 1's triangle at 1954 Hz ($8200 on PAL) ring-modulated by voice 3 at
-# $1E00 (451 Hz on PAL, 468 on NTSC), which puts in the clashing overtones
-# of struck metal. Struck at once and ringing out: decay and release of
+# voice 1's triangle ring-modulated by voice 3, which puts in the clashing
+# overtones of struck metal. It began as $8200 (1954 Hz on PAL) against
+# $1E00 and went up an octave, by request; 3908 Hz is past the SID's top on
+# PAL ($FFFF, 3848 Hz), so it's 3848, 27 cents flat of the octave, against
+# $3B00 (887 Hz on PAL, 921 on NTSC), keeping the old ratio of about 4.3. Struck at once and ringing out: decay and release of
 # 750 ms, past the quarter second the program waits for it. (Ring
 # modulation needs only voice 3's oscillator, not its sound or gate.)
-DING_HZ = 1954
-DING = (0x14, 0x09, 0x09, 0x1E)
+DING_HZ = 3848
+DING = (0x14, 0x09, 0x09, 0x3B)
 
 PAL_CLOCK = 985248
 NTSC_CLOCK = 1022727

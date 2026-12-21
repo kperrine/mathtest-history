@@ -250,9 +250,10 @@ missile's color and draws the trail, so BASIC spends no time on `$D010`.
   NTSC), D/18.2 seconds long. Plays in the foreground: `SYS SN,SE` (the
   Apple's effect numbers: 1 `SOUND 700,5`, 2 `37,14`, 3 `37,4`, 4 `37,8`).
 - "Correct!" (effect 1, the IBM's `SOUND 700,5` beep) is a ding instead:
-  a bell, from a classic C64 example (Ken's pick): voice 1's triangle at
-  1954 Hz (`$8200` on PAL), ring-modulated by voice 3's oscillator at
-  `$1E00` (451 Hz on PAL), which gives struck metal's clashing overtones.
+  a bell, from a classic C64 example (Ken's pick) taken up an octave:
+  voice 1's triangle at 3848 Hz (`$FFFF` on PAL, the SID's top, 27 cents
+  flat of the octave), ring-modulated by voice 3's oscillator at `$3B00`
+  (887 Hz on PAL), which gives struck metal's clashing overtones.
   Attack 0 and decay 9, sustain 0 and release 9 (each about 750 ms), so it
   strikes and rings away. The gate is on for the
   IBM's 5/18.2 second and the release rings on past it. Each table entry
