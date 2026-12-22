@@ -58,3 +58,10 @@ There's still a need for free software like this. And, I still haven't seen a ma
 ### Version 3.7
 
 Meant to curate the '90s Mathtest experience for the widest set of platforms today. I discovered from a recent experience a viable end-to-end solution for hosting a DOS game in a web browser with [js-dos](https://js-dos.com/overview.html). Mathtest has enough interactions that it had been high time to finally add mouse support to it, to facilitate interactivity made by touches on a touch interface. This plus simplifications in the user interface shall allow this middle-school inspired code to remain the true core of the game as it is run today.
+
+## Other Platforms
+
+With the help of AI, other platform ports are now available. (It only took 37 years to get them finished.)
+
+* [Mathtest 1.0 for Apple II](Math1_Apple2/)
+* [Mathtest 1.0 for Commodore 64](Math1_C64/)
