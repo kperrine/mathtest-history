@@ -14,8 +14,10 @@ colors of [Version 3.0](../MATH30S)'s EGA art and its smoke in cyan. The
 MATHTEST logo is now drawn with double-wide strokes, and the title reads
 "Version 1.1". Each starburst comes with 3.0's full-screen flash and its
 rumble, and its jagged explosion flickers where the TEST (or, on the
-title, the rocket) was, and the smoke trail is wiped away as on 3.0. The starbursts are light red, the title's launch pad green
-and its TEST stacks cyan.
+title, the rocket) was, and the smoke trail is wiped away as on 3.0. The
+rocket roars as it climbs, the sound dulling and fading with height. The
+starbursts are light red, the title's launch pad green and its TEST stacks
+cyan.
 
 ## How this port came about
 
@@ -327,11 +329,22 @@ The sounds were then tuned by ear:
   a new frequency with a random part, a new pulse width, and a waveform
   that can differ between the two updates. By default a narrow pulse
   alternates with noise. A tune stops it, and it stops a tune.
+- **The rocket's roar** (Version 1.1, new to this port) is noise on voice 3
+  through the low-pass filter, from liftoff. Each game frame (`SYS GF`)
+  sets it by the rocket's height: the cutoff falls 1 step for each 2
+  pixels climbed, so the roar dulls, and the sustain level 1 for each 12,
+  so it fades; lowering the sustain while a note holds makes the SID fade
+  to it at the decay rate, smoothly. Recorded from VICE, a game launch
+  falls about 15 dB and from about 2.5 kHz to 0.5 kHz in its 1.1 seconds.
+  It plays on the title, in the demo, and in the game when sound is on,
+  and stops at the explosion, at a tune or effect (a miss), or at a new
+  screen.
 
 `SNDTEST` lists the click's nine settings (filter cutoff, noise pitch and
 decay, waveforms, resonance, the drum's pitch, decay and fall) and the
 rumble's four (its two waveforms, pulse width, sustain and release), with
-keys to change each and hear the result. The values it shows are the `POKE`s
+keys to change each and hear the result; its second page has the roar's
+five, with a test launch. The values it shows are the `POKE`s
 below.
 
 ## Machine-language routines (MATHLIB)
@@ -352,7 +365,7 @@ variable faster than it reads a number.
 | `SYS 36876,N` | `AR` | Draw line-art step `N` (the build lists them) |
 | `SYS 36879,T` | `WT` | Wait `T` hundredths of a second, or until a key is waiting (it's left to read) |
 | `SYS 36882` | `WO` | Go on with the last wait for the time it had left |
-| `SYS 36885,X,Y0,M` | `GS` | Set up the rocket (sprites 0-4) with its left edge at IBM x `X` (154 in the game, 146 on the title) and its top starting at y `Y0`, and the target (5-6); clear the smoke trail. `M` is the sprite enable mask (127 game, 31 title) |
+| `SYS 36885,X,Y0,M[,S]` | `GS` | Set up the rocket (sprites 0-4) with its left edge at IBM x `X` (154 in the game, 146 on the title) and its top starting at y `Y0`, and the target (5-6); clear the smoke trail. `M` is the sprite enable mask (127 game, 31 title). With `S` = 1 the rocket roars once it leaves `Y0` |
 | `SYS 36888,L,BY` | `GF` | A game frame: the target to x `L`, the rocket's top to y `BY`, smoke puffed for each 3 pixels it has climbed |
 | `SYS 36891` | `SB` | Split on: rows 0-8 become the top strip |
 | `SYS 36894` | `SL` | Split off |
@@ -388,6 +401,11 @@ After the jump table, BASIC can `PEEK` and `POKE`:
 | 36931 | Rumble: sustain and release ($F8: its tail after the flash) |
 | 36932 | The explosion's length in frames (12), shown on every other one |
 | 36933 | The smoke wipe's speed, pixel lines a frame (12) |
+| 36934 | Launch: the noise's frequency, high byte ($28) |
+| 36935 | Launch: the filter cutoff at liftoff, high byte ($50); it falls 1 for each 2 pixels climbed, to 4 |
+| 36936 | Launch: resonance, high nibble ($40) |
+| 36937 | Launch: attack and decay ($58: 56 ms, 300 ms; the decay smooths the fade) |
+| 36938 | Launch: pixels climbed for each step down in volume (12; 0, none) |
 
 ## Memory map
 
@@ -400,13 +418,13 @@ The video chip uses bank 2, `$8000-$BFFF`.
 | `$8400-$863F` | Sprite images: the rocket (5), the target (2), the explosion (2) |
 | `$8640-$878F` | The note table. The interrupt plays it, so it can't be under the BASIC ROM |
 | `$8800-$8FFF` | Character set B, for the top strip |
-| `$9000-$9DE4` | `MATHLIB`'s code |
+| `$9000-$9EA4` | `MATHLIB`'s code |
 | `$A000-$A7FF` | Character set A, in the RAM under the BASIC ROM, which the video chip sees and the CPU never reads back |
-| `$A800-$B4C2` | `MATHLIB`'s data under the BASIC ROM, read with the ROM switched out: the sprite images and note table (`$A800`, copied to `$8400-$87FF` at set-up), the line-art steps (`$AC00`) and the code for `$C400` (`$B200`) |
+| `$A800-$B4C5` | `MATHLIB`'s data under the BASIC ROM, read with the ROM switched out: the sprite images and note table (`$A800`, copied to `$8400-$87FF` at set-up), the line-art steps (`$AC00`) and the code for `$C400` (`$B200`) |
 | `$C000-$C167` | The strip's characters while `SYS SB` makes them |
-| `$C400-$C6C2` | `MATHLIB`'s flash, explosion and wipe, copied here at set-up when `$9000-$9FFF` filled up. The interrupt runs them, so they can't be under the BASIC ROM |
+| `$C400-$C6C5` | `MATHLIB`'s flash, explosion and wipe, copied here at set-up when `$9000-$9FFF` filled up. The interrupt runs them, so they can't be under the BASIC ROM |
 
-`MATHLIB` is one file, `$9000-$B4C2`. The game loads it from its first
+`MATHLIB` is one file, `$9000-$B4C5`. The game loads it from its first
 lines with `LOAD "MATHLIB",8,1`: a `LOAD` from a running program starts it
 again from the top with its variables kept, and `LD` says it's done. The
 string area must drop below `$8000` before any string is made, since
@@ -437,6 +455,7 @@ The test programs on the disk:
 - `SNDTEST`: keys 1-4 play the tunes, 5-8 the effects, C clicks. Q/A, W/S,
   E/D, R, T/G, V, Y/H, U/J and I/K change the click's settings and F filters
   the drum or not. X flashes the screen with its rumble; Z, B, O/L and N/M
-  change the rumble's settings.
+  change the rumble's settings. P turns to page 2, the launch's roar: Q/A,
+  W/S, E/D, R/F and T/G change its settings and L flies a test launch.
 
 <- quits each of them.

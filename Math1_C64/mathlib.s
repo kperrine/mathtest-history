@@ -24,12 +24,15 @@
 ;                       key is waiting (left for GET: PEEK(198) > 0 tells)
 ;   SYS 36882           Wait on: go on with a wait a key cut short, for the
 ;                       time it had left
-;   SYS 36885,X,Y0,M    Sprites: set up Mathtest 2.01's rocket (sprites
+;   SYS 36885,X,Y0,M[,S]
+;                       Sprites: set up Mathtest 2.01's rocket (sprites
 ;                       0-4) with its left edge at IBM x X (154 game, 146
 ;                       title) and its top starting at IBM y Y0, and the TEST
 ;                       target (5-6), and clear the rocket's smoke trail; M
 ;                       is the enable mask for $D015 (127 game, 31 title, 0
-;                       none)
+;                       none). With S = 1, the rocket roars once it leaves
+;                       Y0: noise on voice 3 through the low-pass filter,
+;                       duller and quieter the higher it is (36934-36938)
 ;   SYS 36888,L,BY      Game frame: wait for the next frame tick (location
 ;                       36916), then put the target at IBM x L and the
 ;                       rocket's top at IBM y BY, and puff smoke below it for
@@ -94,6 +97,14 @@
 ;                  its tail once the flash ends)
 ;   36932 ($9044)  the explosion's length in frames (12): on, off, on, ...
 ;   36933 ($9045)  the smoke wipe's speed, pixel lines a frame (12)
+;   36934 ($9046)  launch: voice 3's noise frequency (high byte)
+;   36935 ($9047)  launch: the filter cutoff at liftoff (high byte); it
+;                  falls 1 for each 2 pixels climbed, to 4 at least
+;   36936 ($9048)  launch: resonance (high nibble of $D417)
+;   36937 ($9049)  launch: voice 3's attack and decay (the decay smooths
+;                  each step down in volume)
+;   36938 ($904A)  launch: pixels climbed for each step down in volume,
+;                  from 15 (0: none)
 ;
 ; Waits count frames: 6/300 second on PAL (50 a second), 5/300 on NTSC
 ; (60 a second), so a wait is exact to a frame on either.
@@ -260,6 +271,11 @@ RMPW:   .byte $02       ; 36930: a narrow pulse (1/8), buzzy as a speaker's
 RMSR:   .byte $F8       ; 36931: full sustain, a 300 ms tail
 EXFRMS: .byte 12        ; 36932: the explosion's frames, half of them shown
 WPSPD:  .byte 12        ; 36933: the wipe's pixel lines a frame
+LNFRQ:  .byte $28       ; 36934: launch: the noise's frequency
+LNCUT:  .byte $50       ; 36935: its cutoff at liftoff
+LNRES:  .byte $40       ; 36936: resonance
+LNAD:   .byte $58       ; 36937: attack 56 ms, decay 300 ms
+LNFADE: .byte 12        ; 36938: pixels a volume step
 
 ; Work space
 ROW:    .byte 0
@@ -337,6 +353,10 @@ RMF:    .byte 0, 0          ; the rumble's frequency before its randomness
 RMW:    .byte 0             ; the waveform of this update
 RSEED:  .byte $A5           ; the interrupt's own random numbers
 EXLEFT: .byte 0             ; frames left in the explosion, 0 when none
+LNEN:   .byte 0             ; 1: the rocket roars when it climbs
+LNON:   .byte 0             ; 1 while it roars
+LNY0:   .byte 0             ; its top on the pad, IBM y
+LNH:    .byte 0             ; pixels climbed
 EXX:    .byte 0             ; its left edge and top, IBM x and y
 EXY:    .byte 0
 
@@ -384,6 +404,8 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         STA FXSND
         STA EXLEFT
         STA WPON
+        STA LNON
+        STA LNEN
         ; SID: voice 1 a 50% pulse, as the PC speaker's square wave, full
         ; sustain and the fastest attack and release (each entry sets its
         ; own); voices 3 and 2 the click, through the low-pass filter.
@@ -911,7 +933,10 @@ WTDONE: RTS
 
 ; ---------------------------------------------------------------- Sprites
 
-SPRSET: JSR ARGW        ; X: the rocket's left edge
+SPRSET: JSR LNSTOP
+        LDA #0
+        STA LNEN
+        JSR ARGW        ; X: the rocket's left edge
         LDA LINNUM
         STA RX
         LDA LINNUM+1
@@ -926,6 +951,7 @@ SPRSET: JSR ARGW        ; X: the rocket's left edge
         JSR X2COL
         STA TRCOL
         JSR ARGB        ; Y0: the first puff comes 3 pixels up, as on 2.01
+        STA LNY0
         SEC
         SBC #3
         STA PUFFY
@@ -965,7 +991,12 @@ SSLP:   TXA
         BPL SSLP
         PLA
         STA SPENA
-        RTS
+        JSR CHRGOT      ; S: the launch's sound
+        CMP #$2C        ; ,
+        BNE SSRTS
+        JSR ARGB
+        STA LNEN
+SSRTS:  RTS
 
 ; Sprite colors: the rocket's lower 10 rows (stripe, fins, body), its upper
 ; 21 (stripe, body), then the target. The rocket's are Mathtest 3.0's EGA
@@ -1054,7 +1085,79 @@ FRPUF:  LDA PUFON
         BCS FRPUF
         LDA #0          ; past the top
         STA PUFON
-FRDONE: RTS
+FRDONE: JMP LNUPD       ; and the roar
+
+; The launch's roar, each game frame: from liftoff, noise on voice 3
+; through the low-pass filter, the cutoff falling 1 for each 2 pixels
+; climbed and the sustain level 1 for each LNFADE: lowering the sustain
+; while the gate is on fades to it at the decay rate.
+LNUPD:  LDA LNEN
+        BEQ LNRTS
+        LDA LNY0
+        SEC
+        SBC BYV
+        BEQ LNRTS       ; still on the pad
+        BCC LNRTS
+        STA LNH
+        LDA LNON
+        BNE LNGO
+        LDA #$80        ; ignition: voice 3's gate off, its settings, on
+        STA VCREG3
+        LDA #0
+        STA FRELO3
+        STA CUTLO
+        LDA LNFRQ
+        STA FREHI3
+        LDA LNAD
+        STA ATDCY3
+        LDA #$F8        ; full, and a 300 ms tail when it stops
+        STA SUREL3
+        LDA LNRES
+        AND #$F0
+        ORA #$04        ; voice 3 filtered
+        STA RESFLT
+        LDA #$81
+        STA VCREG3
+        LDA #1
+        STA LNON
+LNGO:   LDA LNH
+        LSR A
+        STA TMP
+        LDA LNCUT
+        SEC
+        SBC TMP
+        BCC LNCMIN
+        CMP #4
+        BCS LNCUT1
+LNCMIN: LDA #4
+LNCUT1: STA CUTHI
+        LDX #15
+        LDA LNFADE
+        BEQ LNSUS
+        LDA LNH
+LNDIV:  SEC
+        SBC LNFADE
+        BCC LNSUS
+        DEX
+        BNE LNDIV
+LNSUS:  TXA
+        ASL A
+        ASL A
+        ASL A
+        ASL A
+        ORA #$08
+        STA SUREL3
+LNRTS:  RTS
+
+; The roar stops (its tail sounds on): at an explosion, a new screen, the
+; next launch's set-up, a tune or effect. Keeps X and Y.
+LNSTOP: LDA LNON
+        BEQ LNSR
+        LDA #$80
+        STA VCREG3
+        LDA #0
+        STA LNON
+LNSR:   RTS
 
 ; A puff of smoke: 2.01's rt, XORed in at x X + 5 + (1 to 6), y PUFFY + 26
 ; (behind the rocket's fins, seen as it climbs away). Its dots go into the
@@ -1351,7 +1454,8 @@ SBCOPY: LDA CODEBUF,X
 
 ; Split off: code 0 (window cell 6,1) is made blank, so code 0 in every
 ; strip cell is blank in either charset; then charset A.
-SPLITOFF: LDA SPLIT
+SPLITOFF: JSR LNSTOP
+        LDA SPLIT
         BNE SLGO
         RTS
 SLGO:   LDA #0
@@ -1834,6 +1938,7 @@ PLAYE:  SEC
         AND #7
         TAX
         SEI
+        JSR LNSTOP
         LDA #0          ; voice 1 is the tune's: a rumble stops, and its
         STA FXSND       ; pulse is square again
         STA FXWANT
@@ -1951,7 +2056,8 @@ MAINEND:
 ; frequency follows the same course, updated twice a frame (at the bottom
 ; and at the split), with a random step on top and a random pulse width;
 ; the two updates can take different waveforms (36928, 36929).
-FLASH:  JSR ARGB        ; S
+FLASH:  JSR LNSTOP      ; the rocket's roar ends
+        JSR ARGB        ; S
         SEI
         STA FXWANT
         LDA FXACT
