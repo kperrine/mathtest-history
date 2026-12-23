@@ -51,11 +51,19 @@
 ;   SYS 36906           Click (the IBM's SOUND 0,...): a light thump, a drum's:
 ;                       noise on voice 3 through the low-pass filter, and a
 ;                       low tone on voice 2 falling in pitch (36917-36925)
-;   SYS 36909,S         Flash: Mathtest 3.0's screen flash, the background
+;   SYS 36909,S[,X,Y[,W]]
+;                       Flash: Mathtest 3.0's screen flash, the background
 ;                       and border through dark gray, light gray, white,
 ;                       light gray, dark gray and back, about 0.6 second;
 ;                       with S = 1, its rumble on voice 1 (36928-36931).
-;                       Returns at once: the interrupt runs it
+;                       With X and Y, also 3.0's jagged explosion (shape 9,
+;                       2.01's ex) in sprites 0-1, its left edge at IBM x X
+;                       (0-228) and its top at y Y, flickering on and off a
+;                       frame at a time, a pixel or two off each time, for
+;                       36932 frames; then every sprite goes off. With W =
+;                       1, the smoke trail is wiped from the bottom up to
+;                       the split, then above it at once. Returns at once:
+;                       the interrupt runs it
 ;
 ; Locations BASIC may read or set:
 ;   36912 ($9030)  text color for SYS 36870 (C64 color RAM value)
@@ -84,6 +92,8 @@
 ;   36930 ($9042)  rumble: pulse width, high nibble (0-15; 8 is square)
 ;   36931 ($9043)  rumble: sustain and release, as $D406 (the release is
 ;                  its tail once the flash ends)
+;   36932 ($9044)  the explosion's length in frames (12): on, off, on, ...
+;   36933 ($9045)  the smoke wipe's speed, pixel lines a frame (12)
 ;
 ; Waits count frames: 6/300 second on PAL (50 a second), 5/300 on NTSC
 ; (60 a second), so a wait is exact to a frame on either.
@@ -100,7 +110,11 @@ SPRDAT  = $A800         ; sprite images and the note table (tools/build.py),
                         ; under BASIC ROM: 4 pages, copied to SPRITES
 ARTDAT  = $AC00         ; art steps, in RAM under BASIC ROM
 SPRITES = $8400         ; sprite images in bank 2: pointers 16-22
-TUNES   = $8600         ; the note table (tools/tunes.py), copied with them
+TUNES   = $8640         ; the note table (tools/tunes.py), copied with them
+HICODE  = $C400         ; the flash, explosion and wipe code: 3 pages, kept
+HIDAT   = $B200         ;   at HIDAT under BASIC ROM, copied up at set-up
+WPTOP   = 183           ; the wipe's first line: the trail's lowest, y 176-183
+EXPTR   = SPRIMG + 7    ; the explosion's two images: pointers 23-24
 CHARB   = $8800         ; charset B: the window, codes 0-231, then static
 CHARA   = $A000         ; charset A, under BASIC ROM
 D018_B  = $02           ; $D018: screen $8000, charset B at $8800
@@ -186,6 +200,7 @@ HIBASE  = $0288         ; high byte of the screen the KERNAL prints to
 MODE    = $0291         ; $80: SHIFT + C= may not switch charsets
 CLRSCR  = $E544         ; clear the screen at HIBASE
 CHKCOM  = $AEFD         ; require a comma and step past it
+CHRGOT  = $0079         ; the character BASIC's text pointer is at
 FRMNUM  = $AD8A         ; evaluate a numeric expression into FAC
 GETADR  = $B7F7         ; FAC to 0-65535 in LINNUM
 GETBYT  = $B79E         ; evaluate an expression 0-255 into X
@@ -244,6 +259,8 @@ RMWVA:  .byte $40       ; 36928: rumble: a pulse at the frame's update,
 RMWVB:  .byte $80       ; 36929: noise at the mid-frame one
 RMPW:   .byte $02       ; 36930: a narrow pulse (1/8), buzzy as a speaker's
 RMSR:   .byte $F8       ; 36931: full sustain, a 300 ms tail
+EXFRMS: .byte 12        ; 36932: the explosion's frames, half of them shown
+WPSPD:  .byte 12        ; 36933: the wipe's pixel lines a frame
 
 ; Work space
 ROW:    .byte 0
@@ -320,6 +337,9 @@ FXSAVG: .byte 0
 RMF:    .byte 0, 0          ; the rumble's frequency before its randomness
 RMW:    .byte 0             ; the waveform of this update
 RSEED:  .byte $A5           ; the interrupt's own random numbers
+EXLEFT: .byte 0             ; frames left in the explosion, 0 when none
+EXX:    .byte 0             ; its left edge and top, IBM x and y
+EXY:    .byte 0
 
 NONE:   RTS
 
@@ -363,6 +383,8 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         STA CLICKT
         STA FXACT
         STA FXSND
+        STA EXLEFT
+        STA WPON
         ; SID: voice 1 a 50% pulse, as the PC speaker's square wave, full
         ; sustain and the fastest attack and release (each entry sets its
         ; own); voices 3 and 2 the click, through the low-pass filter.
@@ -394,7 +416,8 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         PHA
         AND #$FE
         STA R6510
-        LDX #0          ; 7 images in 2 pages, the table in 2
+        LDX #0          ; 9 images and the table in 4 pages; the code
+                        ; for $C400 in 3
 SPCOPY: LDA SPRDAT,X
         STA SPRITES,X
         LDA SPRDAT+256,X
@@ -403,6 +426,12 @@ SPCOPY: LDA SPRDAT,X
         STA SPRITES+512,X
         LDA SPRDAT+768,X
         STA SPRITES+768,X
+        LDA HIDAT,X
+        STA HICODE,X
+        LDA HIDAT+256,X
+        STA HICODE+256,X
+        LDA HIDAT+512,X
+        STA HICODE+512,X
         INX
         BNE SPCOPY
         PLA
@@ -536,6 +565,8 @@ IRQBOT: LDA TOPCS       ; rows 0-8 of the next frame
         INC FRAMES
         JSR PLAYER
         JSR FXFRM
+        JSR EXSTEP
+        JSR WPSTEP
         JMP IRQKEY
 
 ; ---------------------------------------------------------------- Arguments
@@ -911,6 +942,7 @@ SPRSET: JSR ARGW        ; X: the rocket's left edge
         STA SPMC
         STA SPBGPR
         STA RDX
+        STA WPON        ; (a wipe still going stops)
         TAX             ; the trail's characters blank (writes reach the
 SCLR:   STA TRAILG,X    ; RAM under BASIC ROM)
         INX
@@ -1889,6 +1921,26 @@ CLONE:  LDA #2          ; gate off at the second frame tick
         STA CLICKT
         RTS
 
+; The note table at TUNES (tools/tunes.py): for entries 1-8 their first
+; notes, ends, waits, waveforms, attack/decay, sustain/release and ring
+; partners; then 8 bytes a note.
+NOTES   = TUNES+80
+
+; ---------------------------------------------------------------- Tables
+
+ROWLO:  .byte 0, 40, 80, 120, 160, 200, 240, 24, 64, 104, 144, 184, 224
+        .byte 8, 48, 88, 128, 168, 208, 248, 32, 72, 112, 152, 192
+ROWHI:  .byte 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1
+        .byte 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3
+
+; ---------------------------------------------------------------- At $C400
+
+; The flash, the explosion and the wipe run from $C400, in RAM the BASIC
+; ROM doesn't cover: the build stores them at HIDAT, under the ROM after the
+; art steps, and set-up copies them up (tools/build.py).
+MAINEND:
+        .org HICODE
+
 ; ---------------------------------------------------------------- Flash
 
 ; SYS 36909,S: Mathtest 3.0's screenflash. The interrupt at the bottom of
@@ -1923,7 +1975,76 @@ FLRUN:  LDA #1
         STA PLAYNG
         STA KLEFT
 FLGO:   CLI
+        JSR CHRGOT      ; X and Y: the explosion too
+        CMP #$2C       ; ,
+        BNE FLRTS
+        JSR ARGB
+        STA EXX
+        JSR ARGB
+        STA EXY
+        LDA #EXPTR      ; sprites 0-1: its two halves, light red, from the
+        STA SPRPTR      ; next frame
+        LDA #EXPTR+1
+        STA SPRPTR+1
+        LDA #LTRED
+        STA SP0COL
+        STA SP0COL+1
+        LDA MSIGX
+        AND #$FC
+        STA MSIGX
+        LDA EXFRMS
+        STA EXLEFT
+        JSR CHRGOT      ; W: the smoke trail wiped too
+        CMP #$2C        ; ,
+        BNE FLRTS
+        JSR ARGB
+        BEQ FLRTS
+        LDA #WPTOP
+        STA WPY
+        STA WPON
+FLRTS:  RTS
+
+; Once a frame, from the interrupt at the bottom: the explosion shows on
+; odd frames left, somewhere within 2 pixels across and 0-3 down of X, Y
+; (3.0 flashed copies of it as far off), and hides on even ones; at 0
+; every sprite goes off, the target with it, as 3.0 erased them both.
+EXSTEP: LDA EXLEFT
+        BEQ EXRTS
+        DEC EXLEFT
+        BEQ EXEND
+        LDA EXLEFT
+        LSR A
+        BCC EXHIDE
+        JSR RRND
+        AND #7
+        TAX
+        LDA EXX
+        CLC
+        ADC #25         ; sprite x of the shape's column 1
+        ADC EXDX,X
+        STA SP0X
+        STA SP0X+2
+        JSR RRND
+        AND #3
+        CLC
+        ADC EXY
+        ADC #50         ; sprite y of IBM y 0
+        STA SP0X+1
+        ADC #21
+        STA SP0X+3
+        LDA SPENA
+        ORA #$03
+        STA SPENA
+EXRTS:  RTS
+EXHIDE: LDA SPENA
+        AND #$FC
+        STA SPENA
         RTS
+EXEND:  LDA #0
+        STA SPENA
+        RTS
+
+EXDX:   .byte 256-2, 256-1, 0, 1, 2, 256-1, 0, 1
 
 ; Once a frame, from the interrupt at the bottom.
 FXFRM:  LDA FXACT
@@ -2029,14 +2150,138 @@ FXSWP:  .byte 25, 0, 25, 0, 256-25
 FXRML:  .byte $3F, $FF, $3F, $3F, $3F
 FXRMH:  .byte $00, $06, $00, $00, $00
 
-; The note table at TUNES (tools/tunes.py): for entries 1-8 their first
-; notes, ends, waits, waveforms, attack/decay, sustain/release and ring
-; partners; then 8 bytes a note.
-NOTES   = TUNES+80
 
-; ---------------------------------------------------------------- Tables
+; ---------------------------------------------------------------- Wipe
 
-ROWLO:  .byte 0, 40, 80, 120, 160, 200, 240, 24, 64, 104, 144, 184, 224
-        .byte 8, 48, 88, 128, 168, 208, 248, 32, 72, 112, 152, 192
-ROWHI:  .byte 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1
-        .byte 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3
+; Once a frame, from the interrupt at the bottom: 3.0's wipe of the smoke
+; trail as the TEST explodes (it blanked x 150-180 in bands, from the
+; bottom up). Below the split the trail's own characters lose WPSPD pixel
+; lines a frame, from y WPTOP up; on reaching the split, the smoke above it
+; goes at once: each window cell in the trail's columns still hi-res in the
+; smoke's color is blanked, and one a starburst has made multicolor loses
+; its pattern-11 pairs (the smoke's; the starburst's are 10). PTR and CPTR
+; are borrowed, and put back for the program the interrupt stopped.
+WPSTEP: LDA WPON
+        BEQ WPRTS
+        LDX WPSPD
+WPLN:   LDA WPY         ; a pixel line of the trail's characters
+        CMP #72
+        BCC WPTOPW      ; the split: the window's smoke
+        SEC
+        SBC #72         ; (row - 9) * 8 + line: each column's 128 bytes
+        TAY
+        LDA #0
+        STA TRAILG,Y
+        STA TRAILG+128,Y
+        DEC WPY
+        DEX
+        BNE WPLN
+WPRTS:  RTS
+WPTOPW: LDA #0
+        STA WPON
+        LDA PTR
+        PHA
+        LDA PTR+1
+        PHA
+        LDA CPTR
+        PHA
+        LDA CPTR+1
+        PHA
+        LDA TRCOL
+        JSR WPCOL
+        LDA TRCOL
+        CLC
+        ADC #1
+        JSR WPCOL
+        PLA
+        STA CPTR+1
+        PLA
+        STA CPTR
+        PLA
+        STA PTR+1
+        PLA
+        STA PTR
+        RTS
+
+; Rows 1-8 of window column A.
+WPCOL:  STA WPC
+        CMP #WINCOL
+        BCC WPRTS
+        CMP #WINCOL+29
+        BCS WPRTS
+        LDA #1
+        STA WPR
+WPCELL: LDX WPR         ; CPTR: the cell's color
+        LDA ROWLO,X
+        CLC
+        ADC WPC
+        STA CPTR
+        LDA ROWHI,X
+        ADC #>COLRAM
+        STA CPTR+1
+        LDA WPC         ; PTR: its glyph, CHARB + ((col - 6) * 8 + row - 1) * 8
+        SEC
+        SBC #WINCOL
+        ASL A
+        ASL A
+        ASL A
+        CLC
+        ADC WPR
+        SEC
+        SBC #1
+        STA PTR
+        LDA #0
+        STA PTR+1
+        ASL PTR
+        ROL PTR+1
+        ASL PTR
+        ROL PTR+1
+        ASL PTR
+        ROL PTR+1
+        LDA PTR+1
+        CLC
+        ADC #>CHARB
+        STA PTR+1
+        LDY #0
+        LDA (CPTR),Y
+        AND #$0F
+        CMP SMOKE
+        BEQ WPHI
+        AND #$07
+        CMP SMOKE
+        BNE WPNEXT      ; not the smoke's (or hi-res text): left
+        LDY #7          ; multicolor: the 11 pairs go
+WPMC:   LDA (PTR),Y
+        STA WPT
+        LSR A
+        AND WPT
+        AND #$55
+        STA WPT2
+        ASL A
+        ORA WPT2
+        EOR WPT
+        STA (PTR),Y
+        DEY
+        BPL WPMC
+        BMI WPNEXT      ; always
+WPHI:   LDA #MCRED      ; hi-res smoke: a blank window cell again
+        STA (CPTR),Y
+        LDY #7
+        LDA #0
+WPZ:    STA (PTR),Y
+        DEY
+        BPL WPZ
+WPNEXT: INC WPR
+        LDA WPR
+        CMP #9
+        BCS WPEND
+        JMP WPCELL
+WPEND:  RTS
+
+WPON:   .byte 0             ; 1 while the wipe runs
+WPY:    .byte 0             ; its next pixel line, IBM y
+WPC:    .byte 0             ; the window cell: column, row
+WPR:    .byte 0
+WPT:    .byte 0
+WPT2:   .byte 0
+HIEND:

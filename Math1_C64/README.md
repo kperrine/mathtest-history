@@ -13,8 +13,10 @@ in place of Version 1's flashing block and red trail, the rocket in the
 colors of [Version 3.0](../MATH30S)'s EGA art and its smoke in cyan. The
 MATHTEST logo is now drawn with double-wide strokes, and the title reads
 "Version 1.1". Each starburst comes with 3.0's full-screen flash and its
-rumble. The starbursts are light red, the title's launch pad green and its
-TEST stacks cyan.
+rumble, and its jagged explosion flickers where the TEST (or, on the
+title, the rocket) was; when the TEST is hit, the smoke trail is wiped
+away as on 3.0. The starbursts are light red, the title's launch pad green
+and its TEST stacks cyan.
 
 ## How this port came about
 
@@ -257,6 +259,26 @@ The interrupt at line 251 steps through them, below the last text row, so a
 color never changes partway down the screen, and `SYS FX` returns at once:
 the starburst draws while the screen flashes.
 
+**The explosion.** 3.0 XORed its jagged explosion (shape 9, which is also
+2.01's `ex` array, 25x32 in one color) over the TEST when it was hit, then
+flashed copies of it 0-2 pixels across and 1-4 down, ten times in about
+0.15 second, and erased the area. Here it's two sprites in light red,
+built from 2.01's data like the rocket (only its leftmost column, a single
+pixel, is dropped), on sprites 0 and 1, free once the rocket is hidden.
+`SYS FX,S,X,Y` adds it: the interrupt shows it on alternate frames, each
+time a pixel or two off, for 12 frames (`POKE 36932`), then turns every
+sprite off, so the TEST goes with it. On the title it flickers where the
+rocket was, before the starburst at the nose.
+
+**The wipe.** As the TEST explodes, 3.0 blanked the smoke trail from the
+bottom up in 14-pixel bands. `SYS FX,S,X,Y,1` does the same: below the
+split the trail's own characters lose 12 pixel lines a frame (`POKE
+36933`), from its lowest up; at the split, the smoke above goes at once.
+There each window cell in the trail's columns still hi-res in the smoke's
+color is blanked, and in one a starburst has already crossed, only the
+pattern-`11` pairs go: the smoke's, kept in its color when the cell was
+made multicolor. The starburst's own pixels are pattern `10`.
+
 `SYS GF,L,BY` is one game frame: it waits for the frame tick 12/300 second
 after the last, then moves the target and the rocket and puffs its smoke. That is 25 game frames a second on
 PAL and NTSC alike, and the sprites move during the bottom border, unseen.
@@ -335,7 +357,7 @@ variable faster than it reads a number.
 | `SYS 36900,N` | `SN` | Sound effect `N` (1-4), waited for |
 | `SYS 36903,N` | `PT` | Tune `N` (1-4): 1 and 4 waited for, 2 and 3 in the background. A key waiting stops it after the note |
 | `SYS 36906` | `CL` | Click |
-| `SYS 36909,S` | `FX` | Version 3.0's screen flash, with its rumble if `S` is 1; returns at once |
+| `SYS 36909,S[,X,Y[,W]]` | `FX` | Version 3.0's screen flash, with its rumble if `S` is 1; with `X`, `Y`, its explosion there (then every sprite off); with `W` = 1, the smoke trail wiped. Returns at once |
 
 After the jump table, BASIC can `PEEK` and `POKE`:
 
@@ -361,6 +383,8 @@ After the jump table, BASIC can `PEEK` and `POKE`:
 | 36929 | Rumble: its waveform at the mid-frame update ($80 noise; 0 the same) |
 | 36930 | Rumble: pulse width, high nibble (2) |
 | 36931 | Rumble: sustain and release ($F8: its tail after the flash) |
+| 36932 | The explosion's length in frames (12), shown on every other one |
+| 36933 | The smoke wipe's speed, pixel lines a frame (12) |
 
 ## Memory map
 
@@ -370,15 +394,16 @@ The video chip uses bank 2, `$8000-$BFFF`.
 |---|---|
 | `$0801-$7FFF` | `MATHTEST` (about 11.5 KB) with its variables and strings, kept below `$8000` (`POKE 55,0: POKE 56,128: CLR`) |
 | `$8000-$83FF` | Screen and sprite pointers |
-| `$8400-$85FF` | Sprite images |
-| `$8600-$87FF` | The note table. The interrupt plays it, so it can't be under the BASIC ROM |
+| `$8400-$863F` | Sprite images: the rocket (5), the target (2), the explosion (2) |
+| `$8640-$878F` | The note table. The interrupt plays it, so it can't be under the BASIC ROM |
 | `$8800-$8FFF` | Character set B, for the top strip |
-| `$9000-$9EF6` | `MATHLIB`'s code |
+| `$9000-$9DE4` | `MATHLIB`'s code |
 | `$A000-$A7FF` | Character set A, in the RAM under the BASIC ROM, which the video chip sees and the CPU never reads back |
-| `$A800-$B1B3` | `MATHLIB`'s data under the BASIC ROM, read with the ROM switched out: the sprite images and note table (`$A800`, copied to `$8400-$87FF` at set-up) and the line-art steps (`$AC00`) |
+| `$A800-$B4C2` | `MATHLIB`'s data under the BASIC ROM, read with the ROM switched out: the sprite images and note table (`$A800`, copied to `$8400-$87FF` at set-up), the line-art steps (`$AC00`) and the code for `$C400` (`$B200`) |
 | `$C000-$C167` | The strip's characters while `SYS SB` makes them |
+| `$C400-$C6C2` | `MATHLIB`'s flash, explosion and wipe, copied here at set-up when `$9000-$9FFF` filled up. The interrupt runs them, so they can't be under the BASIC ROM |
 
-`MATHLIB` is one file, `$9000-$B1B3`. The game loads it from its first
+`MATHLIB` is one file, `$9000-$B4C2`. The game loads it from its first
 lines with `LOAD "MATHLIB",8,1`: a `LOAD` from a running program starts it
 again from the top with its variables kept, and `LD` says it's done. The
 string area must drop below `$8000` before any string is made, since

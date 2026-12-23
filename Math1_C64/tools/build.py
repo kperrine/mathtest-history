@@ -10,7 +10,7 @@ The disk holds:
   ARTTEST   line art and text test (arttest.bas)
   SNDTEST   sound test: the tunes, effects and click (sndtest.bas)
   MATHLIB   machine language at $9000, charset A at $A000, sprites and the
-            note table at $A800 (copied to $8400 and $8600), art steps at $AC00
+            note table at $A800 (copied to $8400 and $8640), art steps at $AC00
 
 The 6502 assembler is the Apple II port's: ../Math1_Apple2/tools/asm6502.py.
 """
@@ -37,10 +37,11 @@ LIB_START = 0x9000      # MATHLIB: code, CPU-only RAM in bank 2
 CHARSET_A = 0xA000      # charset A, in RAM under BASIC ROM
 SPRITE_DATA = 0xA800    # sprite images and the note table (mathlib.s SPRDAT),
                         # 1 KB copied to $8400-$87FF
-TUNE_TABLE = 0x8600     # the note table there (mathlib.s TUNES)
+TUNE_TABLE = 0x8640     # the note table there, after 9 sprites (mathlib.s TUNES)
 ART_DATA = 0xAC00       # art steps (mathlib.s ARTDAT), under BASIC ROM
+HI_DATA = 0xB200        # the code run at $C400, kept here (mathlib.s HIDAT)
+HI_CODE = 0xC400        # where set-up copies it (mathlib.s HICODE), 3 pages
 TRAIL = 224             # smoke trail characters (mathlib.s TRAIL)
-DATA_END = 0xC000       # end of the RAM under BASIC ROM
 BASIC_START = 0x0801
 BASIC_TOP = 0x8000      # MEMTOP, set by each program: POKE 55,0: POKE 56,128
 
@@ -71,10 +72,11 @@ def convert_font(path):
 
 
 def math201_images():
-    """Mathtest 2.01's rocket (rc) and smoke puff (rt) as rows of CGA colors
+    """Mathtest 2.01's rocket (rc), smoke puff (rt) and explosion (ex, 3.0's
+    shape 9) as rows of CGA colors
     (0 black, 1 green, 2 red, 3 brown). MATHTEST.DAT is a BLOAD image of
     the program's integer arrays, laid end to end in the order its DIM
-    statements give them, from s1(0); rc and rt come after these. Each is
+    statements give them, from s1(0); rc, rt and ex come after these. Each is
     a GET image: width in bits, height, then rows of 2-bit pixels."""
     before = [717, 881, 241, 2999, 631, 891, 501, 95, 78, 95 * 10, 78 * 10, 10]
     with open(MATH201_DATA, "rb") as f:
@@ -93,7 +95,25 @@ def math201_images():
         return rows
     rc = 7 + 2 * sum(before)
     rt = rc + 2 * 111
-    return image(rc), image(rt)
+    ex = rt + 2 * 8
+    return image(rc), image(rt), image(ex)
+
+
+def explosion_sprites(ex):
+    """Two 64-byte sprites from the 25x32 explosion, one color: its columns
+    1-24 (column 0 holds a single pixel), rows 0-20 and 21-31."""
+    if (len(ex[0]), len(ex)) != (25, 32):
+        raise SystemExit("2.01's explosion isn't 25x32")
+    if sum(1 for row in ex if row[0]) > 1:
+        raise SystemExit("2.01's explosion has more than a pixel in column 0")
+
+    def sprite(rows):
+        out = b""
+        for row in rows:
+            bits = sum(1 << (23 - x) for x in range(24) if row[x + 1])
+            out += bits.to_bytes(3, "big")
+        return out.ljust(64, b"\0")
+    return sprite(ex[:21]) + sprite(ex[21:])
 
 
 def rocket_sprites(rocket):
@@ -123,17 +143,18 @@ def puff_dots(puff):
     return [(x, y) for y, r in enumerate(puff) for x, p in enumerate(r) if p]
 
 
-def sprite_images(font, rocket):
-    """Seven 64-byte sprites: 2.01's rocket in five, then the TEST target
-    (the IBM's GET (23,63)-(31,95) of the title's TEST stack: a blank row
-    and column, then T, E, S, T in the font, 9x33) as 21 rows and 12."""
+def sprite_images(font, rocket, ex):
+    """Nine 64-byte sprites: 2.01's rocket in five, the TEST target (the
+    IBM's GET (23,63)-(31,95) of the title's TEST stack: a blank row and
+    column, then T, E, S, T in the font, 9x33) as 21 rows and 12, then the
+    explosion in two."""
     rows = [0] + [font[(ord(c) - 32) * 8 + r] for c in "TEST" for r in range(8)]
     target = [bytes([g >> 1, (g & 1) << 7, 0]) for g in rows]
 
     def sprite(lines):
         return b"".join(lines).ljust(64, b"\0")
     return (rocket_sprites(rocket) + sprite(target[:21])
-            + sprite(target[21:])).ljust(512, b"\0")
+            + sprite(target[21:]) + explosion_sprites(ex))
 
 
 def build_library():
@@ -146,6 +167,12 @@ def build_library():
     origin, code, symbols = asm6502.assemble(os.path.join(HERE, "mathlib.s"))
     if origin != LIB_START:
         raise SystemExit(f"mathlib.s starts at ${origin:04X}, not ${LIB_START:04X}")
+    if (symbols["HIDAT"], symbols["HICODE"]) != (HI_DATA, HI_CODE):
+        raise SystemExit("mathlib.s and the build disagree on HIDAT or HICODE")
+    split = symbols["MAINEND"] - origin  # after it, the code assembled for $C400
+    code, high = code[:split], code[split:]
+    if len(high) != symbols["HIEND"] - HI_CODE or len(high) > 768:
+        raise SystemExit(f"the code at ${HI_CODE:04X} is {len(high)} bytes, over 3 pages")
     if origin + len(code) > CHARSET_A:
         raise SystemExit(f"mathlib.s runs into charset A at ${CHARSET_A:04X}")
     if (symbols["ARTDAT"], symbols["SPRDAT"], symbols["TRAIL"], symbols["SOLID"],
@@ -157,8 +184,13 @@ def build_library():
     if codes_used > TRAIL:
         raise SystemExit(f"line art runs into the trail's characters at code {TRAIL}")
     charset = charset[:TRAIL * 8] + bytes(32 * 8)  # the smoke trail's, blank
-    rocket, puff = math201_images()
-    sprites = sprite_images(font, rocket) + notes.ljust(512, b"\0")
+    rocket, puff, ex = math201_images()
+    sprites = sprite_images(font, rocket, ex)
+    if len(sprites) != TUNE_TABLE - 0x8400:  # images from $8400, then the table
+        raise SystemExit("the sprite images don't end where the note table starts")
+    sprites = (sprites + notes).ljust(1024, b"\0")
+    if len(sprites) > 1024:
+        raise SystemExit("the sprite images and note table are over 1 KB")
     if SPRITE_DATA + len(sprites) > ART_DATA:
         raise SystemExit("sprite images run into the art steps")
     dots = puff_dots(puff)
@@ -166,14 +198,15 @@ def build_library():
     if sorted(dots) != sorted(zip(table[:6], table[6:])):
         raise SystemExit(f"mathlib.s's PUFDX and PUFDY aren't 2.01's puff {dots}")
     data = art.encode(steps)
-    if ART_DATA + len(data) > DATA_END:
-        raise SystemExit("art data runs past $BFFF")
+    if ART_DATA + len(data) > HI_DATA:
+        raise SystemExit(f"art data runs into ${HI_DATA:04X}")
     image = (code + bytes(CHARSET_A - LIB_START - len(code)) + charset
-             + sprites + data)
+             + sprites + data + bytes(HI_DATA - ART_DATA - len(data)) + high)
     spans = {"code": (origin, origin + len(code) - 1),
              "charset A": (CHARSET_A, CHARSET_A + len(charset) - 1),
              "sprites, notes": (SPRITE_DATA, SPRITE_DATA + len(sprites) - 1),
-             "art steps": (ART_DATA, ART_DATA + len(data) - 1)}
+             "art steps": (ART_DATA, ART_DATA + len(data) - 1),
+             f"code at ${HI_CODE:04X}": (HI_DATA, HI_DATA + len(high) - 1)}
     return image, spans, screens, codes_used
 
 
