@@ -71,7 +71,7 @@
 ;                  byte) each frame until it would reach 0
 ;   36926 ($903E)  added to the rocket's x: 0 or 1 shakes it on the title's
 ;                  pad, as 2.01 does
-;   36927 ($903F)  the smoke trail's color, 0-7 (6, blue): a hi-res cell's
+;   36927 ($903F)  the smoke trail's color, 0-7 (3, cyan): a hi-res cell's
 ;                  color RAM, so its dots stay one pixel wide
 ;
 ; Waits count frames: 6/300 second on PAL (50 a second), 5/300 on NTSC
@@ -112,7 +112,7 @@ BLACK   = 0
 WHITE   = 1             ; IBM brown
 RED     = 2
 GREEN   = 5
-BLUE    = 6
+CYAN    = 3
 LTRED   = 10
 LTGRAY  = 15
 
@@ -225,7 +225,7 @@ CLK2F:  .byte $0A       ; 36923: from $0A00, 147 Hz on PAL
 CLK2A:  .byte $03       ; 36924: attack 2 ms, decay 72 ms
 CLK2S:  .byte $02       ; 36925: falling $0200 (29 Hz) a frame
 RDX:    .byte 0         ; 36926: added to the rocket's x (the title's shake)
-SMOKE:  .byte BLUE      ; 36927: the smoke trail's color (0-7)
+SMOKE:  .byte CYAN      ; 36927: the smoke trail's color (0-7)
 
 ; Work space
 ROW:    .byte 0

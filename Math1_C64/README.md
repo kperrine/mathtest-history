@@ -10,8 +10,9 @@ and NTSC machines, and has been played and tuned in the
 Version 1.1, in progress, keeps Version 1's game and borrows from later
 Mathtests: first, [Version 2.01](../MATH201S)'s rocket and its smoke trail
 in place of Version 1's flashing block and red trail, the rocket in the
-colors of [Version 3.0](../MATH30S)'s EGA art and its smoke in blue. The MATHTEST logo is now drawn
-with double-wide strokes, and the title reads "Version 1.1".
+colors of [Version 3.0](../MATH30S)'s EGA art and its smoke in cyan. The
+MATHTEST logo is now drawn with double-wide strokes, and the title reads
+"Version 1.1".
 
 ## How this port came about
 
@@ -224,7 +225,7 @@ across. Here `SYS GF` does the same in machine language for each 3 pixels
 the rocket has climbed since the last frame. Below the split the dots go
 into the trail's 32 characters: two columns of rows 9-24, each cell its own
 character, given out the first time a dot lands in it (with what the cell
-showed copied in), so the dots are single pixels. They are blue: 3.0
+showed copied in), so the dots are single pixels. They are cyan: 3.0
 made the smoke light gray, but the C64's grays (11, 12, 15) would make a
 cell multicolor and its dots two pixels wide, since bit 3 of color RAM
 marks a multicolor cell; a hi-res cell has only colors 0-7. The color is
@@ -326,7 +327,7 @@ After the jump table, BASIC can `PEEK` and `POKE`:
 | 36924 | Click: the drum's attack/decay, its release the same (3) |
 | 36925 | Click: the drum's fall each frame, high byte (2) |
 | 36926 | Added to the rocket's x: the title shakes it with 0 and 1 |
-| 36927 | The smoke trail's color, 0-7 (6, blue) |
+| 36927 | The smoke trail's color, 0-7 (3, cyan) |
 
 ## Memory map
 
