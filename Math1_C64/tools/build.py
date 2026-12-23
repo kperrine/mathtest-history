@@ -41,7 +41,7 @@ TUNE_TABLE = 0x8640     # the note table there, after 9 sprites (mathlib.s TUNES
 TRILL_TABLE = 0x87A0    # then tune 1's trill (mathlib.s TRDAT), to $87FF
 ART_DATA = 0xAC00       # art steps (mathlib.s ARTDAT), under BASIC ROM
 HI_DATA = 0xB200        # the code run at $C400, kept here (mathlib.s HIDAT)
-HI_CODE = 0xC400        # where set-up copies it (mathlib.s HICODE), 3 pages
+HI_CODE = 0xC400        # where set-up copies it (mathlib.s HICODE), 4 pages
 TRAIL = 224             # smoke trail characters (mathlib.s TRAIL)
 BASIC_START = 0x0801
 BASIC_TOP = 0x8000      # MEMTOP, set by each program: POKE 55,0: POKE 56,128
@@ -172,8 +172,8 @@ def build_library():
         raise SystemExit("mathlib.s and the build disagree on HIDAT or HICODE")
     split = symbols["MAINEND"] - origin  # after it, the code assembled for $C400
     code, high = code[:split], code[split:]
-    if len(high) != symbols["HIEND"] - HI_CODE or len(high) > 768:
-        raise SystemExit(f"the code at ${HI_CODE:04X} is {len(high)} bytes, over 3 pages")
+    if len(high) != symbols["HIEND"] - HI_CODE or len(high) > 1024:
+        raise SystemExit(f"the code at ${HI_CODE:04X} is {len(high)} bytes, over 4 pages")
     if origin + len(code) > CHARSET_A:
         raise SystemExit(f"mathlib.s runs into charset A at ${CHARSET_A:04X}")
     if (symbols["ARTDAT"], symbols["SPRDAT"], symbols["TRAIL"], symbols["SOLID"],

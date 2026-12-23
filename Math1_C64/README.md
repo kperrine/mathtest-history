@@ -131,7 +131,7 @@ VICE's usual keymap the <- key is ~ (Shift+`) or End.
 | `INKEY$` | `GOSUB 30`: `GET`, uppercased |
 | ESC | The <- key; "Press <- to quit" |
 | `SOUND F,D` / `PLAY` | The SID; the `PLAY` tunes worked out by the build into a note table, played by the interrupt; `MB` tunes play on in the background, as on the IBM |
-| `SOUND 0,...` (clicks) | A short drum on the SID |
+| `SOUND 0,...` (clicks) | A short drum on the SID; the countdown's, a metronome's tick |
 | `RANDOMIZE TIMER` | `RND(-TI)` after the first key wait |
 | `STR$` leading space | The same; nothing to change |
 | `ON ERROR` (font file missing) | Dropped: the font is in `MATHLIB` |
@@ -322,6 +322,12 @@ The sounds were then tuned by ear:
 - **The clicks** of the starbursts (`SOUND 0` on the IBM) are a light drum:
   filtered noise on voice 3 for the snap, and on voice 2 a low triangle
   falling in pitch each frame for the body.
+- **The countdown's tick** (Version 1.1) is a clock's or metronome's
+  instead: the same routine with its own nine settings (`SYS CL,1`), a
+  6 ms snap of high noise, unfiltered, with a 1.8 kHz triangle that rises
+  in 8 ms and dies in 24, about 26 ms in all. The triangle's attack goes
+  at its decay's rate: at a faster attack the tone came 32 ms after the
+  snap (the SID's ADSR delay, below).
 - **The rumble** under the flash (Version 1.1) follows 3.0's. Its PC
   speaker played notes 1/291 second long, 40-140 Hz, each followed by an
   inaudible 32767 Hz one: rising through the dark gray, at random through
@@ -352,20 +358,26 @@ The sounds were then tuned by ear:
   (20 ms on PAL, 17 on NTSC), the bass on voice 1 and the treble on voice
   2: each is struck for its frame and released through the other's, so it
   keeps the speaker's chop but softer, each note's tail sounding under the
-  next. The release (`POKE 36940`, 2: 48 ms) sets how much: 0 chops as
+  next. The release (`POKE 36940`, 3: 72 ms) sets how much: 0 chops as
   the speaker did, higher blurs toward a held chord. The attack goes at
   the same rate. With a faster attack than release, notes went missing
   for 100-200 ms at a time: a voice struck again during its release found
   the envelope's rate counter past the attack's period and waited for it
   to count all the way round, up to 33 ms (the SID's ADSR delay), more
-  than the note. At one rate that can't happen. `POKE 36939,0` brings back
+  than the note. At one rate that can't happen. Each new pair of notes
+  is struck at full volume and fades to half in about half a second, a
+  step of the SID's master volume each 70 ms (`POKE 36941`, in 1/300 s;
+  0 for none) down to 8 of 15 (`POKE 36942`), so the long pairs settle
+  and the next one stands out; the notes, each struck every other frame,
+  can't fade by their own envelopes. `POKE 36939,0` brings back
   Version 1's tune.
 
 `SNDTEST` lists the click's nine settings (filter cutoff, noise pitch and
 decay, waveforms, resonance, the drum's pitch, decay and fall) and the
 rumble's four (its two waveforms, pulse width, sustain and release), with
 keys to change each and hear the result; its second page has the roar's
-five, with a test launch, and tune 1's two. The values it shows are the `POKE`s
+five, with a test launch, and tune 1's four; its third, the tick's nine.
+The values it shows are the `POKE`s
 below.
 
 ## Machine-language routines (MATHLIB)
@@ -393,7 +405,7 @@ variable faster than it reads a number.
 | `SYS 36897,X0,Y0,X1,Y1,C` | `LN` | The IBM's `LINE (X0,Y0)-(X1,Y1),C`, into the window |
 | `SYS 36900,N` | `SN` | Sound effect `N` (1-4), waited for |
 | `SYS 36903,N` | `PT` | Tune `N` (1-4): 1 and 4 waited for, 2 and 3 in the background. A key waiting stops it after the note |
-| `SYS 36906` | `CL` | Click |
+| `SYS 36906[,T]` | `CL` | Click; with `T` = 1, the countdown's tick |
 | `SYS 36909,S[,X,Y[,W]]` | `FX` | Version 3.0's screen flash, with its rumble if `S` is 1; with `X`, `Y`, its explosion there; with `W`, the smoke trail wiped from y `W` up. Returns at once |
 
 After the jump table, BASIC can `PEEK` and `POKE`:
@@ -428,7 +440,10 @@ After the jump table, BASIC can `PEEK` and `POKE`:
 | 36937 | Launch: attack and decay ($58: 56 ms, 300 ms; the decay smooths the fade) |
 | 36938 | Launch: pixels climbed for each step down in volume (10; 0, none) |
 | 36939 | Tune 1: 1 plays 3.0's "Prepare for the TEST!" music, 0 Version 1's tune |
-| 36940 | Tune 1 by way of 3.0: each note's release (2), sounding under the next |
+| 36940 | Tune 1 by way of 3.0: each note's release (3), sounding under the next; its attack the same |
+| 36941 | Tune 1 by way of 3.0: 1/300 s for each step its volume fades (21; 0, none) |
+| 36942 | Tune 1 by way of 3.0: the volume it fades to, of 15 (8) |
+| 36943-36951 | The tick: as 36917-36925 (16, 224, 0, 128, 0, 16, 120, 17, 0) |
 
 ## Memory map
 
@@ -441,13 +456,13 @@ The video chip uses bank 2, `$8000-$BFFF`.
 | `$8400-$863F` | Sprite images: the rocket (5), the target (2), the explosion (2) |
 | `$8640-$87DF` | The note table, then tune 1's trill (`$87A0`). The interrupt plays them, so they can't be under the BASIC ROM |
 | `$8800-$8FFF` | Character set B, for the top strip |
-| `$9000-$9FB8` | `MATHLIB`'s code |
+| `$9000-$9F0B` | `MATHLIB`'s code |
 | `$A000-$A7FF` | Character set A, in the RAM under the BASIC ROM, which the video chip sees and the CPU never reads back |
-| `$A800-$B4C8` | `MATHLIB`'s data under the BASIC ROM, read with the ROM switched out: the sprite images and note table (`$A800`, copied to `$8400-$87FF` at set-up), the line-art steps (`$AC00`) and the code for `$C400` (`$B200`) |
+| `$A800-$B5F9` | `MATHLIB`'s data under the BASIC ROM, read with the ROM switched out: the sprite images and note table (`$A800`, copied to `$8400-$87FF` at set-up), the line-art steps (`$AC00`) and the code for `$C400` (`$B200`) |
 | `$C000-$C167` | The strip's characters while `SYS SB` makes them |
-| `$C400-$C6C8` | `MATHLIB`'s flash, explosion and wipe, copied here at set-up when `$9000-$9FFF` filled up. The interrupt runs them, so they can't be under the BASIC ROM |
+| `$C400-$C7F9` | `MATHLIB`'s flash, explosion, wipe and tune 1's trill, copied here at set-up when `$9000-$9FFF` filled up. The interrupt runs them, so they can't be under the BASIC ROM |
 
-`MATHLIB` is one file, `$9000-$B4C8`. The game loads it from its first
+`MATHLIB` is one file, `$9000-$B5F9`. The game loads it from its first
 lines with `LOAD "MATHLIB",8,1`: a `LOAD` from a running program starts it
 again from the top with its variables kept, and `LD` says it's done. The
 string area must drop below `$8000` before any string is made, since
@@ -480,7 +495,8 @@ The test programs on the disk:
   the drum or not. X flashes the screen with its rumble; Z, B, O/L and N/M
   change the rumble's settings. P turns to page 2, the launch's roar: Q/A,
   W/S, E/D, R/F and T/G change its settings and L flies a test launch; Y/H
-  and U/J set tune 1's (3.0's or Version 1's, and the release), each change
-  playing it.
+  and U/J set tune 1's (3.0's or Version 1's, and the release), I/K and
+  O/L its fade, each change playing it. P again turns to page 3, the tick,
+  with the click's keys, each change ticking. Space ticks on any page.
 
 <- quits each of them.

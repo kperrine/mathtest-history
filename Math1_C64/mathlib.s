@@ -53,9 +53,12 @@
 ;                       program goes on. A key that's waiting stops a tune
 ;                       after the note playing, and is left for GET. Tune 1
 ;                       is Mathtest 3.0's version while 36939 is 1 (Trill)
-;   SYS 36906           Click (the IBM's SOUND 0,...): a light thump, a drum's:
+;   SYS 36906[,T]       Click (the IBM's SOUND 0,...): a light thump, a drum's:
 ;                       noise on voice 3 through the low-pass filter, and a
-;                       low tone on voice 2 falling in pitch (36917-36925)
+;                       low tone on voice 2 falling in pitch (36917-36925).
+;                       With T = 1, the countdown's tick instead, a
+;                       metronome's, from the same kind of settings at
+;                       36943-36951
 ;   SYS 36909,S[,X,Y[,W]]
 ;                       Flash: Mathtest 3.0's screen flash, the background
 ;                       and border through dark gray, light gray, white,
@@ -111,7 +114,13 @@
 ;                  its two notes taking turns a frame each on voices 1 and
 ;                  2; 0 plays Version 1's PLAY tune
 ;   36940 ($904C)  tune 1 by way of 3.0: the release of each note (0-15),
-;                  sounding under the next: 0 chops as the PC speaker did
+;                  sounding under the next: 0 chops as the PC speaker did;
+;                  the attack is at the same rate
+;   36941 ($904D)  tune 1 by way of 3.0: each new pair of notes struck at
+;                  full volume, then fading a step each this many 1/300 s
+;                  (21: 70 ms; 0: no fade) ...
+;   36942 ($904E)  ... down to this volume (8: half)
+;   36943-36951 ($904F-$9057)  the tick's settings, as 36917-36925
 ;
 ; Waits count frames: 6/300 second on PAL (50 a second), 5/300 on NTSC
 ; (60 a second), so a wait is exact to a frame on either.
@@ -134,8 +143,8 @@ TRCNT   = TRDAT         ;   its segments,
 TRUN    = TRDAT+1       ;   each one's pairs,
 TRFRQ   = TRDAT+16      ;   each one's frequencies: bass, treble; PAL, NTSC
 TRUNIT  = 66            ; a pair, 8 of 3.0's notes: 66/300 second
-HICODE  = $C400         ; the flash, explosion and wipe code: 3 pages, kept
-HIDAT   = $B200         ;   at HIDAT under BASIC ROM, copied up at set-up
+HICODE  = $C400         ; the flash, explosion, wipe and trill code: 4 pages,
+HIDAT   = $B200         ;   kept at HIDAT under BASIC ROM, copied up at set-up
 EXPTR   = SPRIMG + 7    ; the explosion's two images: pointers 23-24
 CHARB   = $8800         ; charset B: the window, codes 0-231, then static
 CHARA   = $A000         ; charset A, under BASIC ROM
@@ -289,7 +298,18 @@ LNRES:  .byte $40       ; 36936: resonance
 LNAD:   .byte $58       ; 36937: attack 56 ms, decay 300 ms
 LNFADE: .byte 10        ; 36938: pixels a volume step
 TRMODE: .byte 1         ; 36939: tune 1 as 3.0's trill
-TRREL:  .byte 2         ; 36940: its release, 48 ms
+TRREL:  .byte 3         ; 36940: its rate: attack 24 ms, release 72 ms
+TRVSTP: .byte 21        ; 36941: its fade: 1/300 s a volume step (0: none)
+TRVLOW: .byte 8         ; 36942: the volume it fades to, from 15
+TCKFC:  .byte $10       ; 36943-36951: the tick (SYS 36906,1), as 36917-
+TCKNF:  .byte $E0       ;   36925: high noise, unfiltered, 6 ms, for its
+TCKAD:  .byte $00       ;   edge; a 1.8 kHz triangle, 8 ms up, 24 down, for its tone
+TCKWV:  .byte $80
+TCKFR:  .byte $00
+TCK2W:  .byte $10
+TCK2F:  .byte $78
+TCK2A:  .byte $11       ;   (attack at the decay's rate: no ADSR delay)
+TCK2S:  .byte $00
 
 ; Work space
 ROW:    .byte 0
@@ -356,6 +376,15 @@ PKNEE:  .byte 0             ; time from a fresh gate to the knee, 1/300 s; 0 non
 KLEFT:  .byte 0             ; time left to the knee, 0 when past or none
 C2FREQ: .byte 0             ; the click's voice 2 frequency (high byte)
 C2SWP:  .byte 0             ; its fall a frame, 0 when done
+CKFC:   .byte 0             ; the settings playing: the click's or the tick's
+CKNF:   .byte 0
+CKAD:   .byte 0
+CKWV:   .byte 0
+CKFR:   .byte 0
+CK2W:   .byte 0
+CK2F:   .byte 0
+CK2A:   .byte 0
+CK2S:   .byte 0
 FXACT:  .byte 0             ; 1 while the screen flashes
 FXSTEP: .byte 0             ; its step, 0-4
 FXLEFT: .byte 0             ; time left in the step, 1/300 s
@@ -376,6 +405,8 @@ TRSEG:  .byte 0             ; its segment
 TRPH:   .byte 0             ; 1 when the bass sounded last
 TRLEFT: .byte 0, 0          ; time left in the segment, 1/300 s
 TRT:    .byte 0
+TRVOL:  .byte 0             ; its volume, fading
+TRVT:   .byte 0             ; time toward the next step, 1/300 s
 EXX:    .byte 0             ; its left edge and top, IBM x and y
 EXY:    .byte 0
 
@@ -458,7 +489,7 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         AND #$FE
         STA R6510
         LDX #0          ; 9 images and the table in 4 pages; the code
-                        ; for $C400 in 3
+                        ; for $C400 in 4
 SPCOPY: LDA SPRDAT,X
         STA SPRITES,X
         LDA SPRDAT+256,X
@@ -473,6 +504,8 @@ SPCOPY: LDA SPRDAT,X
         STA HICODE+256,X
         LDA HIDAT+512,X
         STA HICODE+512,X
+        LDA HIDAT+768,X
+        STA HICODE+768,X
         INX
         BNE SPCOPY
         PLA
@@ -1841,9 +1874,9 @@ PLCLK:  LDA CLICKT      ; a click ends after its frame
         BEQ PLTUNE
         DEC CLICKT
         BNE PLTUNE
-        LDA CLKWV
+        LDA CKWV
         STA VCREG3
-        LDA CLK2W       ; voice 2 releases at its decay's rate
+        LDA CK2W        ; voice 2 releases at its decay's rate
         STA VCREG2
 PLTUNE: LDA KLEFT       ; the knee: the second, slower decay
         BEQ PLTUN2
@@ -2027,150 +2060,55 @@ PLWAIT: LDA PLAYNG
         BNE PLWAIT
 PLGO:   RTS
 
-CLICK:  LDA CLKWV       ; gate off, then the settings, then on: afresh
+CLICK:  LDX #0          ; the click's settings, or with ,1 the tick's
+        JSR CHRGOT
+        CMP #$2C        ; ,
+        BNE CLSET
+        JSR ARGB
+        BEQ CLSET
+        LDX #TCKFC-CLKFC
+CLSET:  LDY #0
+CLCP:   LDA CLKFC,X
+        STA CKFC,Y
+        INX
+        INY
+        CPY #9
+        BNE CLCP
+        LDA CKWV       ; gate off, then the settings, then on: afresh
         STA VCREG3
-        LDA CLK2W
+        LDA CK2W
         STA VCREG2
-        LDA CLKNF       ; voice 3: noise, the drum's snap
+        LDA CKNF       ; voice 3: noise, the drum's snap
         STA FREHI3
-        LDA CLKAD
+        LDA CKAD
         STA ATDCY3
-        LDA CLKFC
+        LDA #0          ; no sustain (the launch's roar leaves one)
+        STA SUREL3
+        LDA CKFC
         STA CUTHI
-        LDA CLKFR
+        LDA CKFR
         STA RESFLT
-        LDA CLKWV
+        LDA CKWV
         ORA #$01
         STA VCREG3
-        LDA CLK2W       ; voice 2: a low tone falling in pitch, its body
+        LDA CK2W       ; voice 2: a low tone falling in pitch, its body
         BEQ CLONE
         LDA #0
         STA FRELO2
-        LDA CLK2F
+        LDA CK2F
         STA FREHI2
         STA C2FREQ
-        LDA CLK2A
+        LDA CK2A
         STA ATDCY2
         AND #$0F        ; release as fast as the decay, so the gate's end
         STA SUREL2      ; (after 2 frames) doesn't cut its tail
-        LDA CLK2S
+        LDA CK2S
         STA C2SWP
-        LDA CLK2W
+        LDA CK2W
         ORA #$01
         STA VCREG2
 CLONE:  LDA #2          ; gate off at the second frame tick
         STA CLICKT
-        RTS
-
-; ---------------------------------------------------------------- Trill
-
-; Tune 1 as Mathtest 3.0's "Prepare for the TEST!": two notes taking turns,
-; as 3.0 faked a chord on the PC speaker, here a frame each, the bass on
-; voice 1 and the treble on voice 2. Each is struck for its frame and
-; released through the other's, at TRREL: so the chop of the speaker, but
-; softened, each note's tail under the next. Waited for; a key stops it.
-TRPLAY: LDA PCTRL       ; (from PLAYE: X is 0, interrupts off)
-        STA VCREG1
-        LDA #$40
-        STA VCREG2
-        LDA #0
-        STA PLAYNG
-        STA KLEFT
-        STA C2SWP
-        STA TRSEG
-        STA TRPH
-        LDA TRREL       ; attack, decay and release all at one rate: a
-        AND #$0F        ; voice struck again during its release, at a
-        STA TRT         ; faster attack, can find the envelope's rate
-        ASL A           ; counter already past the attack's period, and
-        ASL A           ; then waits for it to count all the way round,
-        ASL A           ; up to 33 ms (the SID's ADSR delay): notes went
-        ASL A           ; missing. At one rate the counter never is.
-        ORA TRT
-        STA ATDCY1
-        STA ATDCY2
-        LDA TRT
-        ORA #$F0        ; full while held
-        STA SUREL1
-        STA SUREL2
-        JSR TRLOAD
-        LDA #1
-        STA TRON
-        CLI
-TRWAIT: LDA TRON
-        BNE TRWAIT
-        RTS
-
-; TRLEFT: segment TRSEG's time.
-TRLOAD: LDX TRSEG
-        LDY TRUN,X
-        LDA #0
-        STA TRLEFT
-        STA TRLEFT+1
-TRLLP:  CLC
-        LDA TRLEFT
-        ADC #TRUNIT
-        STA TRLEFT
-        BCC TRLNC
-        INC TRLEFT+1
-TRLNC:  DEY
-        BNE TRLLP
-        RTS
-
-; Once a frame, from the interrupt: the other note.
-TRSTEP: LDA TRON
-        BEQ TRRTS
-        LDA NDX
-        BNE TRSTOP      ; a key: it stops (the key is left for GET)
-        SEC
-        LDA TRLEFT
-        SBC FRAMET
-        STA TRLEFT
-        LDA TRLEFT+1
-        SBC #0
-        STA TRLEFT+1
-        BMI TRNEXT
-        ORA TRLEFT
-        BNE TRNOTE
-TRNEXT: INC TRSEG
-        LDA TRSEG
-        CMP TRCNT
-        BCS TRSTOP
-        JSR TRLOAD
-TRNOTE: LDA TRSEG
-        ASL A
-        ASL A
-        ASL A
-        CLC
-        ADC FOFF
-        TAY
-        LDA TRPH
-        EOR #1
-        STA TRPH
-        BEQ TRHIGH
-        LDA TRFRQ,Y     ; the bass, voice 1; the treble released
-        STA FRELO1
-        LDA TRFRQ+1,Y
-        STA FREHI1
-        LDA #$41
-        STA VCREG1
-        LDA #$40
-        STA VCREG2
-TRRTS:  RTS
-TRHIGH: LDA TRFRQ+4,Y   ; the treble, voice 2; the bass released
-        STA FRELO2
-        LDA TRFRQ+5,Y
-        STA FREHI2
-        LDA #$41
-        STA VCREG2
-        LDA #$40
-        STA VCREG1
-        RTS
-TRSTOP: LDA #$40
-        STA VCREG1
-        STA VCREG2
-        LDA #0
-        STA TRON
         RTS
 
 ; The note table at TUNES (tools/tunes.py): for entries 1-8 their first
@@ -2187,7 +2125,7 @@ ROWHI:  .byte 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1
 
 ; ---------------------------------------------------------------- At $C400
 
-; The flash, the explosion and the wipe run from $C400, in RAM the BASIC
+; The flash, the explosion, the wipe and tune 1's trill run from $C400, in RAM the BASIC
 ; ROM doesn't cover: the build stores them at HIDAT, under the ROM after the
 ; art steps, and set-up copies them up (tools/build.py).
 MAINEND:
@@ -2539,4 +2477,147 @@ WPC:    .byte 0             ; the window cell: column, row
 WPR:    .byte 0
 WPT:    .byte 0
 WPT2:   .byte 0
+; ---------------------------------------------------------------- Trill
+
+; Tune 1 as Mathtest 3.0's "Prepare for the TEST!": two notes taking turns,
+; as 3.0 faked a chord on the PC speaker, here a frame each, the bass on
+; voice 1 and the treble on voice 2. Each is struck for its frame and
+; released through the other's, at TRREL: so the chop of the speaker, but
+; softened, each note's tail under the next. Each new pair struck at full
+; volume fades to TRVLOW a step each TRVSTP, by the SID's master volume
+; (the notes, struck each other frame, can't fade by their own envelopes).
+; Waited for; a key stops it.
+TRPLAY: LDA PCTRL       ; (from PLAYE: X is 0, interrupts off)
+        STA VCREG1
+        LDA #$40
+        STA VCREG2
+        LDA #0
+        STA PLAYNG
+        STA KLEFT
+        STA C2SWP
+        STA TRSEG
+        STA TRPH
+        LDA TRREL       ; attack, decay and release all at one rate: a
+        AND #$0F        ; voice struck again during its release, at a
+        STA TRT         ; faster attack, can find the envelope's rate
+        ASL A           ; counter already past the attack's period, and
+        ASL A           ; then waits for it to count all the way round,
+        ASL A           ; up to 33 ms (the SID's ADSR delay): notes went
+        ASL A           ; missing. At one rate the counter never is.
+        ORA TRT
+        STA ATDCY1
+        STA ATDCY2
+        LDA TRT
+        ORA #$F0        ; full while held
+        STA SUREL1
+        STA SUREL2
+        JSR TRLOAD
+        LDA #1
+        STA TRON
+        CLI
+TRWAIT: LDA TRON
+        BNE TRWAIT
+        RTS
+
+; TRLEFT: segment TRSEG's time; full volume.
+TRLOAD: LDA #15
+        STA TRVOL
+        LDA #$1F
+        STA SIGVOL
+        LDA #0
+        STA TRVT
+        LDX TRSEG
+        LDY TRUN,X
+        LDA #0
+        STA TRLEFT
+        STA TRLEFT+1
+TRLLP:  CLC
+        LDA TRLEFT
+        ADC #TRUNIT
+        STA TRLEFT
+        BCC TRLNC
+        INC TRLEFT+1
+TRLNC:  DEY
+        BNE TRLLP
+        RTS
+
+; Once a frame, from the interrupt: the other note.
+TRSTEP: LDA TRON
+        BNE TRGO
+        RTS
+TRGO:
+        LDA NDX
+        BEQ TRTIME
+        JMP TRSTOP      ; a key: it stops (the key is left for GET)
+TRTIME:
+        SEC
+        LDA TRLEFT
+        SBC FRAMET
+        STA TRLEFT
+        LDA TRLEFT+1
+        SBC #0
+        STA TRLEFT+1
+        BMI TRNEXT
+        ORA TRLEFT
+        BNE TRNOTE
+TRNEXT: INC TRSEG
+        LDA TRSEG
+        CMP TRCNT
+        BCS TRSTOP
+        JSR TRLOAD
+TRNOTE: LDA TRVSTP      ; the fade
+        BEQ TRNF
+        CLC
+        LDA TRVT
+        ADC FRAMET
+        STA TRVT
+        CMP TRVSTP
+        BCC TRNF
+        SBC TRVSTP
+        STA TRVT
+        LDA TRVLOW
+        CMP TRVOL
+        BCS TRNF        ; down to it already
+        DEC TRVOL
+        LDA TRVOL
+        ORA #$10
+        STA SIGVOL
+TRNF:   LDA TRSEG
+        ASL A
+        ASL A
+        ASL A
+        CLC
+        ADC FOFF
+        TAY
+        LDA TRPH
+        EOR #1
+        STA TRPH
+        BEQ TRHIGH
+        LDA TRFRQ,Y     ; the bass, voice 1; the treble released
+        STA FRELO1
+        LDA TRFRQ+1,Y
+        STA FREHI1
+        LDA #$41
+        STA VCREG1
+        LDA #$40
+        STA VCREG2
+TRRTS:  RTS
+TRHIGH: LDA TRFRQ+4,Y   ; the treble, voice 2; the bass released
+        STA FRELO2
+        LDA TRFRQ+5,Y
+        STA FREHI2
+        LDA #$41
+        STA VCREG2
+        LDA #$40
+        STA VCREG1
+        RTS
+TRSTOP: LDA #$40
+        STA VCREG1
+        STA VCREG2
+        LDA #$1F        ; full volume again
+        STA SIGVOL
+        LDA #0
+        STA TRON
+        RTS
+
 HIEND:

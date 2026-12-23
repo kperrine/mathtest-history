@@ -9,43 +9,52 @@
 18 REM WAVEFORMS, B'S 0 MEANING THE SAME AS Z'S), AND EACH CHANGE FLASHES.
 19 REM P TURNS TO PAGE 2: THE LAUNCH'S SETTINGS (36934-36938), AND L FLIES A
 20 REM TEST LAUNCH (SYS 36885 AND 36888, ITS SMOKE OVER THE MENU), AS DOES
-21 REM EACH CHANGE THERE; AND TUNE 1'S (36939-36940), EACH CHANGE PLAYING IT.
+21 REM EACH CHANGE THERE; AND TUNE 1'S (36939-36942), EACH CHANGE PLAYING IT.
+22 REM P AGAIN TURNS TO PAGE 3: THE COUNTDOWN'S TICK (36943-36951, AS THE
+23 REM CLICK'S), EACH CHANGE TICKING. SPACE TICKS (SYS 36906,1) ON ANY PAGE.
 25 IF LD = 0 THEN LD = 1: LOAD "MATHLIB",8,1
 30 POKE 55,0: POKE 56,128: CLR
 40 SYS 36864: PS = 36870: FI = 36873:CB = 36917:PG = 1
-50 DIM KY$(19),SP(19),MX(19),N$(19),AD(19),RW(19),M$(5)
-60 FOR I = 0 TO 19: READ KY$(I),SP(I),MX(I),N$(I):AD(I) = CB + I:RW(I) = 10 + I
+50 DIM KY$(30),SP(30),MX(30),N$(30),AD(30),RW(30),M$(5)
+60 FOR I = 0 TO 30: READ KY$(I),SP(I),MX(I),N$(I):AD(I) = CB + I:RW(I) = 10 + I
 70 IF I > 8 THEN AD(I) = CB + I + 2:RW(I) = 12 + I
 75 IF I > 12 THEN AD(I) = CB + I + 4:RW(I) = I - 3 - 2 * (I > 17)
+77 IF I > 21 THEN RW(I) = I - 12
 80 NEXT I: FOR I = 1 TO 5: READ M$(I): NEXT I
 100 REM MENU: PAGE PG, ITS ITEMS I0 TO I1
-105 I0 = 0:I1 = 12: IF PG = 2 THEN I0 = 13:I1 = 19
+105 I0 = 0:I1 = 12: IF PG = 2 THEN I0 = 13:I1 = 21
+107 IF PG = 3 THEN I0 = 22:I1 = 30
 110 SYS FI,0,0,319,199,0
-120 SYS PS,1,9,"Mathtest C64 sound test"
+120 SYS PS,1,9,"Mathtest C64 sound test": SYS PS,1,33,"<- quits"
 130 FOR I = 1 TO 5: SYS PS,2 + I,2,M$(I): NEXT I
 135 IF PG = 2 THEN 170
+137 IF PG = 3 THEN 195
 140 SYS PS,9,2,"The click (keys, POKE, value):"
 150 SYS PS,19,2,"F: voice 2 through the filter or not"
 160 SYS PS,20,2,"The rumble (keys, POKE, value):": GOTO 200
 170 SYS PS,9,2,"The launch (keys, POKE, value):": SYS PS,16,2,"Tune 1 by way of 3.0:"
 180 SYS PS,21,2,"L: a test launch (its smoke shows)"
-190 SYS PS,22,2,"P: back to page 1"
+190 SYS PS,22,2,"P: page 3": GOTO 200
+195 SYS PS,9,2,"The tick (keys, POKE, value):": SYS PS,19,2,"F: the tone through the filter or not"
+197 SYS PS,20,2,"Space: a tick": SYS PS,21,2,"P: back to page 1"
 200 FOR I = I0 TO I1: GOSUB 600: NEXT I
 210 GET K$: IF K$ = "" THEN 210
 220 IF K$ = CHR$(95) THEN SYS 36867: END
-225 IF K$ = "P" THEN PG = 3 - PG: GOTO 100
+225 IF K$ = "P" THEN PG = PG + 1 + 3 * (PG = 3): GOTO 100
 230 IF K$ = "C" OR K$ = CHR$(195) THEN SYS 36906: GOTO 210
+232 IF K$ = " " THEN SYS 36906,1: GOTO 210
 235 IF K$ = "X" THEN SYS 36909,1: GOTO 210
 237 IF K$ = "L" AND PG = 2 THEN 700
-240 IF K$ = "F" AND PG = 1 THEN V = PEEK(CB + 4):B = V AND 2: POKE CB + 4,V - B - 2 * (B = 0):I = 4: GOTO 330
+240 IF K$ = "F" AND PG <> 2 THEN I = 4 - 22 * (PG = 3):V = PEEK(AD(I)):B = V AND 2: POKE AD(I),V - B - 2 * (B = 0): GOTO 330
 250 FOR I = I0 TO I1:D = 0: IF K$ = LEFT$(KY$(I),1) THEN D = 1
 260 IF LEN(KY$(I)) = 2 AND K$ = RIGHT$(KY$(I),1) THEN D = - 1
 270 IF D THEN 300
 280 NEXT I: GOTO 400
 300 V = PEEK(AD(I)): IF SP(I) THEN V = V + D * SP(I): IF V < 0 OR V > MX(I) THEN 210
-310 IF SP(I) = 0 THEN V = V * 2 - 16 * (V = 0): IF V > 128 THEN V = 16 + 16 * (I = 5 OR I = 10)
+310 IF SP(I) = 0 THEN V = V * 2 - 16 * (V = 0): IF V > 128 THEN V = 16 + 16 * (I = 5 OR I = 10 OR I = 27)
 320 POKE AD(I),V
-330 GOSUB 600: IF I > 17 THEN SYS 36903,1: GOTO 210
+330 GOSUB 600: IF I > 21 THEN SYS 36906,1: GOTO 210
+331 IF I > 17 THEN SYS 36903,1: GOTO 210
 332 IF I > 12 THEN 700
 335 IF I > 8 THEN SYS 36909,1: GOTO 210
 340 SYS 36906: GOTO 210
@@ -65,7 +74,11 @@
 920 DATA IK,1,255,"drum fall ",Z,0,0,"rumble wv ",B,0,0,"mid wave  ",OL,1,15,"pulse wdth"
 925 DATA NM,1,255,"sus, rel  "
 927 DATA QA,4,255,"noise freq",WS,4,255,"cutoff    ",ED,16,240,"resonance ",RF,1,255,"atk, decay"
-928 DATA TG,1,60,"fade step ",YH,1,1,"3.0 trill ",UJ,1,15,"release   "
-930 DATA "1 Tune 1, new game    5 Ding: correct","2 Tune 2, a hit       6 SOUND 37,14"
+928 DATA TG,1,60,"fade step ",YH,1,1,"3.0 trill ",UJ,1,15,"release   ",IK,1,60,"fade time "
+929 DATA OL,1,15,"fade to   "
+931 DATA QA,1,255,"cutoff    ",WS,4,255,"noise freq",ED,1,15,"noise dcy ",R,0,0,"noise wave"
+932 DATA TG,16,255,"resonance ",V,0,0,"tone wave ",YH,1,255,"tone pitch",UJ,1,15,"tone decay"
+933 DATA IK,1,255,"tone fall "
+935 DATA "1 Tune 1, new game    5 Ding: correct","2 Tune 2, a hit       6 SOUND 37,14"
 940 DATA "3 Tune 3, a hit       7 SOUND 37,4","4 Tune 4, the goal    8 SOUND 37,8"
-950 DATA "C Click  X Flash  P Page 2  <- quits"
+950 DATA "C Click  Space Tick  X Flash  P Page"
