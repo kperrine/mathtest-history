@@ -21,7 +21,7 @@
 900 DATA Title,Options,Question,TEST ground,Passed,Goal,Demonstration,Quit,Split
 1000 REM TITLE (140-390)
 1010 SYS AR,0
-1020 SYS PS,20,15,"Version 1.0": SYS PS,4,12,"By Kenneth Perrine"
+1020 SYS PS,20,15,"Version 1.1": SYS PS,4,12,"By Kenneth Perrine"
 1030 SYS PS,6,13,"The C64 Version"
 1040 SYS PS,24,3,"Press D for demonstration; Q to quit"
 1050 FOR R = 9 TO 12: SYS PS,R,4,MID$("TEST",R - 8,1): SYS PS,R,37,MID$("TEST",R - 8,1): NEXT R

@@ -45,11 +45,14 @@ LOGO = [
 # (black inside an 8-pixel red border), ("logo", dy).
 
 def logo(dy=0, put=False):
-    """The logo's lines, dy pixels down. put: as PUT ... LG,PSET drew it,
+    """The logo's lines, dy pixels down, each drawn again a pixel to the
+    right so its strokes are two pixels wide. put: as PUT ... LG,PSET drew it,
     over the black of its GET rectangle (95,2)-(223,13), which cuts a gap
     in any border it lands on."""
     cmds = [("fill", 95, 2 + dy, 223, 13 + dy, 0)] if put else []
-    return cmds + [("line", [(x, y + dy) for x, y in pts], 3) for pts in LOGO]
+    for sx in (0, 1):   # drawn twice, the second a pixel right: double-wide
+        cmds += [("line", [(x + sx, y + dy) for x, y in pts], 3) for pts in LOGO]
+    return cmds
 
 
 def thick(x1, y1, x2, y2):

@@ -110,6 +110,8 @@ BLACK   = 0
 WHITE   = 1             ; IBM brown
 RED     = 2
 GREEN   = 5
+LTRED   = 10
+LTGRAY  = 15
 
 ; VIC-II, CIAs and the processor port
 BORDER  = $D020
@@ -887,8 +889,9 @@ SSLP:   TXA
         STA SPENA
         RTS
 
-; Sprite colors: the rocket's lower 10 rows (white stripe, green fins, red
-; body), its upper 21 (white stripe, red body), then the target. Lower
+; Sprite colors: the rocket's lower 10 rows (stripe, fins, body), its upper
+; 21 (stripe, body), then the target. The rocket's are Mathtest 3.0's EGA
+; ones: 2.01's brown stripe light red, green fins light gray, body red. Lower
 ; numbers are in front, so the stripe and fins show over the body: each
 ; layer is hi-res, so the rocket is exactly 2.01's, less the two end pixels
 ; of its base (tools/build.py).
@@ -901,7 +904,7 @@ SSLP:   TXA
 ; made it land too late (a stray pixel line, seen in VICE). In 0-2 they're
 ; read at the end of line 122 and the switch follows at the start of 123;
 ; the upper layers (3-4) never share line 123 with them.
-SPRCOL: .byte WHITE, GREEN, RED, WHITE, RED, WHITE, WHITE
+SPRCOL: .byte LTRED, LTGRAY, RED, LTRED, RED, WHITE, WHITE  ; 3.0's EGA rocket
 SPRDY:  .byte 21, 21, 21, 0, 0  ; sprites 0-4: rows below the rocket's top
 
 FRAME:  JSR ARGW        ; L: target sprite x = L + 24

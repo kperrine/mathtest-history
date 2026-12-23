@@ -9,7 +9,9 @@ and NTSC machines, and has been played and tuned in the
 
 Version 1.1, in progress, keeps Version 1's game and borrows from later
 Mathtests: first, [Version 2.01](../MATH201S)'s rocket and its smoke trail
-in place of Version 1's flashing block and red trail.
+in place of Version 1's flashing block and red trail, the rocket in the
+colors of [Version 3.0](../MATH30S)'s EGA art. The MATHTEST logo is now drawn
+with double-wide strokes, and the title reads "Version 1.1".
 
 ## How this port came about
 
@@ -151,8 +153,9 @@ every cell it changed into a character: blank, a hi-res character where
 the cell has one color (so 1-pixel lines keep their place), or a
 multicolor one. Identical cells share a character. `MATHLIB` replays a step
 as runs of characters. Character set A ends up with the font (95), a solid
-block, 107 pieces of line art and 32 for the rocket's smoke trail: 235 of
-256.
+block, 108 pieces of line art and 32 for the rocket's smoke trail: 236 of
+256. The logo is drawn as on the IBM, then drawn again a pixel to the
+right, so its strokes are two pixels wide (Version 1.1).
 
 **Snapping to cells.** Most IBM boxes sit within a pixel of the 8-pixel
 grid; those were moved onto it, so the options screen's thick red borders
@@ -201,10 +204,12 @@ The TEST target is two sprites made from the font's T, E, S, T.
 arrays, laid end to end in the order its `DIM` statements give them, so
 the rocket (`rc`) and the smoke puff (`rt`) are found by counting the
 arrays before them; each is a `GET` image. The rocket is 26x31 pixels in
-red, white (2.01's brown) and green. Only the two end pixels of its base
+CGA red, brown and green; here it takes the colors Version 3.0 gave it in
+EGA (its `putsh` shape 7): a red body, a light red stripe and nozzle, and
+light gray fins. Only the two end pixels of its base
 lie outside its middle 24 columns, a sprite's width, so those are dropped.
-It's five sprites, one color each, so every pixel is exact: a red body, a
-white stripe and nozzle over it, and green fins, each layer split into
+It's five sprites, one color each, so every pixel is exact: the body, the
+stripe and nozzle over it, and the fins, each layer split into
 rows 0-20 and 21-30. A single multicolor sprite would have taken only two,
 but its double-wide pixels made the small rocket blocky. With the target's
 two, that's seven of the eight sprites.
@@ -224,7 +229,9 @@ placed so the trail's 15-pixel width fills exactly those two columns: x 154
 in the game, centered where Version 1's block was, and x 146 on the title.
 Above the split the dots go into the window, whose cells are made hi-res
 for them, so they stay single pixels there too. A starburst crossing them
-later makes those cells multicolor again, but by then the rocket has gone.
+later makes those cells multicolor again, but by then the rocket has gone:
+its sprites are turned off as the starburst begins (the target's stay on in
+the game until the wipe).
 
 `SYS GF,L,BY` is one game frame: it waits for the frame tick 12/300 second
 after the last, then moves the target and the rocket and puffs its smoke. That is 25 game frames a second on

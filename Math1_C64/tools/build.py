@@ -98,7 +98,7 @@ def rocket_sprites(rocket):
     """Five 64-byte sprites from 2.01's 26x31 rocket, one color each, its
     columns 1-24 (columns 0 and 25 hold only the two end pixels of its base
     line), in mathlib.s's sprite order: rows 21-30's brown stripe and nozzle
-    (white here), green fins and red body, then rows 0-20's stripe and
+    (light red here), green fins (light gray) and red body, then rows 0-20's stripe and
     body."""
     if (len(rocket[0]), len(rocket)) != (26, 31):
         raise SystemExit("2.01's rocket isn't 26x31")
