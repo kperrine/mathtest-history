@@ -71,6 +71,8 @@
 ;                  byte) each frame until it would reach 0
 ;   36926 ($903E)  added to the rocket's x: 0 or 1 shakes it on the title's
 ;                  pad, as 2.01 does
+;   36927 ($903F)  the smoke trail's color, 0-7 (6, blue): a hi-res cell's
+;                  color RAM, so its dots stay one pixel wide
 ;
 ; Waits count frames: 6/300 second on PAL (50 a second), 5/300 on NTSC
 ; (60 a second), so a wait is exact to a frame on either.
@@ -110,6 +112,7 @@ BLACK   = 0
 WHITE   = 1             ; IBM brown
 RED     = 2
 GREEN   = 5
+BLUE    = 6
 LTRED   = 10
 LTGRAY  = 15
 
@@ -222,6 +225,7 @@ CLK2F:  .byte $0A       ; 36923: from $0A00, 147 Hz on PAL
 CLK2A:  .byte $03       ; 36924: attack 2 ms, decay 72 ms
 CLK2S:  .byte $02       ; 36925: falling $0200 (29 Hz) a frame
 RDX:    .byte 0         ; 36926: added to the rocket's x (the title's shake)
+SMOKE:  .byte BLUE      ; 36927: the smoke trail's color (0-7)
 
 ; Work space
 ROW:    .byte 0
@@ -1057,17 +1061,17 @@ XDROW:  LSR A
         LDA (CPTR),Y
         AND #$08
         BEQ XDDOT       ; hi-res (text, the logo): XOR into it, as 2.01 did
-        LDY #7          ; multicolor: if blank, make it hi-res white
+        LDY #7          ; multicolor: if blank, make it hi-res smoke
         LDA #0
 XDBL:   ORA (BPTR),Y
         DEY
         BPL XDBL
         TAX
         BNE XDDOT       ; (not blank: XOR the bit as it is)
-        LDA #WHITE
         LDY #0
+        LDA SMOKE
         STA (CPTR),Y
-        BNE XDDOT       ; always (A is WHITE)
+        JMP XDDOT
 XDNO:   RTS
 XDA:    LDA COL
         SEC
@@ -1093,7 +1097,7 @@ XDA:    LDA COL
         CMP PFCODE
         BEQ XDOLD
         STA GPTR        ; first dot in this cell: copy what it shows into
-        LDA #0          ; the trail's character, white hi-res
+        LDA #0          ; the trail's character, hi-res in the smoke's color
         STA GPTR+1
         ASL GPTR
         ROL GPTR+1
@@ -1114,7 +1118,7 @@ XDCP:   LDA (GPTR),Y
         INY
         LDA PFCODE
         STA (PTR),Y
-        LDA #WHITE
+        LDA SMOKE
         STA (CPTR),Y
 XDOLD:  JSR TRGPTR
 XDDOT:  LDA PY2
