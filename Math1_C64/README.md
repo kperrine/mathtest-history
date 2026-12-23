@@ -7,6 +7,10 @@ demonstration and the quit screens, with sound on the SID. It runs on PAL
 and NTSC machines, and has been played and tuned in the
 [VICE](https://vice-emu.sourceforge.io/) emulator along the way.
 
+Version 1.1, in progress, keeps Version 1's game and borrows from later
+Mathtests: first, [Version 2.01](../MATH201S)'s rocket and its smoke trail
+in place of Version 1's flashing block and red trail.
+
 ## How this port came about
 
 Kenneth Perrine started Mathtest in middle school on an IBM PC. After the
@@ -110,7 +114,7 @@ VICE's usual keymap the <- key is ~ (Shift+`) or End.
 | `LINE ... ,B` and other line art | Drawn by the build from the IBM's own commands and cut into characters; `SYS AR,N` |
 | `LINE ... ,BF` at run time (`CLS`, the wipe) | `SYS FI,X1,Y1,X2,Y2,C` on whole cells |
 | `PUT ... ,T,XOR` (the target) | Two sprites |
-| `PUT ... ,BM` (the missile) | Two sprites flashing red and green; a red trail in characters |
+| `PUT ... ,BM` (the missile) | Version 2.01's rocket instead: five sprites, with its smoke trail in characters (below) |
 | Starburst lines | `SYS LN,...` into a small bitmap made of characters, under a raster split |
 | `CIRCLE` | Left out, as on the Apple |
 | `COLOR` flashes, goal border cycling | The background and multicolor registers |
@@ -147,7 +151,8 @@ every cell it changed into a character: blank, a hi-res character where
 the cell has one color (so 1-pixel lines keep their place), or a
 multicolor one. Identical cells share a character. `MATHLIB` replays a step
 as runs of characters. Character set A ends up with the font (95), a solid
-block, 107 pieces of line art and 32 for the missile's trail: 235 of 256.
+block, 107 pieces of line art and 32 for the rocket's smoke trail: 235 of
+256.
 
 **Snapping to cells.** Most IBM boxes sit within a pixel of the 8-pixel
 grid; those were moved onto it, so the options screen's thick red borders
@@ -169,7 +174,7 @@ logo's top row, the green blocks, the tops of the title's TEST stacks,
 
 `SYS SB` turns the split on over a screen already drawn: it copies what
 rows 0-8 show into set B, so nothing changes on screen, then switches
-during the bottom border. Text, fills and the missile's trail go into the
+during the bottom border. Text, fills and the rocket's smoke go into the
 window while the split is on. A plotted line writes its pixel's color
 rather than ORing it in, so a green line crossing the white logo stays
 green.
@@ -177,29 +182,56 @@ green.
 The interrupt comes twice a frame. Line 251, in the bottom border, sets the
 top character set, steps the sound and then runs the KERNAL's usual handler
 (keyboard, `TI`). Line 120 waits for line 122 and switches to set A in the
-gap between row 8's last character fetch and row 9's first. Checked in VICE
-on PAL and NTSC, with the missile's sprites crossing the split: no stray
-line, even with the switch moved 10 cycles later.
+gap between row 8's last character fetch and row 9's first. While sprites
+cross the split, the video chip stops the CPU to read them: sprites 0-2 at
+the end of each line, 3-7 at the start. So the rocket's lower 10 rows, three
+sprites side by side, are sprites 0-2, read at the end of line 122 after
+row 8's last fetch. As sprites 3, 4 and 6 they had been read at the start of
+lines 122 and 123, and pushed the switch past row 9's first fetch, leaving a
+stray pixel line. Checked in VICE on PAL and NTSC with ARTTEST's split test
+(set B filled with solid blocks, so a late or early switch shows): no stray
+line with the rocket's sprites across the split in every way they can be.
 
 ## Sprites and the game loop
 
-The TEST target is two sprites made from the font's T, E, S, T, and the
-missile two more. The missile flashes red and green every frame, as the
-IBM's `PSET` and `PRESET` did, over a red trail drawn in characters below
-the split and in the window above it. The trail and the missile are 10
-pixels wide from an even x (the IBM's are 11): the window's fat pixels
-start on even x, so an 11-wide trail came out a pixel wider above the
-split than below it.
+The TEST target is two sprites made from the font's T, E, S, T.
+
+**The rocket** is Version 2.01's, read by the build straight from
+`../MATH201S/MATHTEST.DAT`. That file is a `BLOAD` image of 2.01's integer
+arrays, laid end to end in the order its `DIM` statements give them, so
+the rocket (`rc`) and the smoke puff (`rt`) are found by counting the
+arrays before them; each is a `GET` image. The rocket is 26x31 pixels in
+red, white (2.01's brown) and green. Only the two end pixels of its base
+lie outside its middle 24 columns, a sprite's width, so those are dropped.
+It's five sprites, one color each, so every pixel is exact: a red body, a
+white stripe and nozzle over it, and green fins, each layer split into
+rows 0-20 and 21-30. A single multicolor sprite would have taken only two,
+but its double-wide pixels made the small rocket blocky. With the target's
+two, that's seven of the eight sprites.
+
+On the title the rocket sits on the pad for about 10 seconds, shaking a
+pixel left and right every half second as on 2.01 (`POKE 36926`), then
+climbs 4 pixels a frame. In the game it climbs 5.
+
+**The smoke trail.** 2.01 XORs its puff, six dots in 11x4 pixels, just
+under the rocket each time it climbs 3 pixels, at a random 1-6 pixels
+across. Here `SYS GF` does the same in machine language for each 3 pixels
+the rocket has climbed since the last frame. Below the split the dots go
+into the trail's 32 characters: two columns of rows 9-24, each cell its own
+character, given out the first time a dot lands in it (with what the cell
+showed copied in), so the dots are single pixels. The rocket's left edge is
+placed so the trail's 15-pixel width fills exactly those two columns: x 154
+in the game, centered where Version 1's block was, and x 146 on the title.
+Above the split the dots go into the window, whose cells are made hi-res
+for them, so they stay single pixels there too. A starburst crossing them
+later makes those cells multicolor again, but by then the rocket has gone.
 
 `SYS GF,L,BY` is one game frame: it waits for the frame tick 12/300 second
-after the last, then moves the target and the missile, flips the missile's
-color and draws the new rows of trail. That is 25 game frames a second on
+after the last, then moves the target and the rocket and puffs its smoke. That is 25 game frames a second on
 PAL and NTSC alike, and the sprites move during the bottom border, unseen.
 The BASIC between frames has to stay within about a frame, so the loops
 check the keyboard buffer with `PEEK` and only call `GET` when a key is
 waiting. Measured in VICE, the game, title and demo loops keep that pace.
-The fired missile climbs 5 pixels a frame, and on the title it sits on the
-pad for about 10 seconds, flashing every frame, before it rises.
 
 Waits count frames (6/300 second on PAL, 5/300 on NTSC), so they're exact
 on both. Counting cycles, as the Apple port does, isn't exact on the C64:
@@ -254,8 +286,8 @@ variable faster than it reads a number.
 | `SYS 36876,N` | `AR` | Draw line-art step `N` (the build lists them) |
 | `SYS 36879,T` | `WT` | Wait `T` hundredths of a second, or until a key is waiting (it's left to read) |
 | `SYS 36882` | `WO` | Go on with the last wait for the time it had left |
-| `SYS 36885,X,YB,M` | `GS` | Set up the target and missile sprites, the missile at IBM x `X` (162 in the game, 156 on the title) with its trail down to y `YB`; `M` is the sprite enable mask |
-| `SYS 36888,L,BY` | `GF` | A game frame: the target to x `L`, the missile to y `BY`, its color flipped, its trail drawn |
+| `SYS 36885,X,Y0,M` | `GS` | Set up the rocket (sprites 0-4) with its left edge at IBM x `X` (154 in the game, 146 on the title) and its top starting at y `Y0`, and the target (5-6); clear the smoke trail. `M` is the sprite enable mask (127 game, 31 title) |
+| `SYS 36888,L,BY` | `GF` | A game frame: the target to x `L`, the rocket's top to y `BY`, smoke puffed for each 3 pixels it has climbed |
 | `SYS 36891` | `SB` | Split on: rows 0-8 become the top strip |
 | `SYS 36894` | `SL` | Split off |
 | `SYS 36897,X0,Y0,X1,Y1,C` | `LN` | The IBM's `LINE (X0,Y0)-(X1,Y1),C`, into the window |
@@ -281,6 +313,7 @@ After the jump table, BASIC can `PEEK` and `POKE`:
 | 36923 | Click: the drum's starting frequency, high byte (10, 147 Hz on PAL) |
 | 36924 | Click: the drum's attack/decay, its release the same (3) |
 | 36925 | Click: the drum's fall each frame, high byte (2) |
+| 36926 | Added to the rocket's x: the title shakes it with 0 and 1 |
 
 ## Memory map
 
@@ -292,12 +325,12 @@ The video chip uses bank 2, `$8000-$BFFF`.
 | `$8000-$83FF` | Screen and sprite pointers |
 | `$8400-$85FF` | Sprite images |
 | `$8800-$8FFF` | Character set B, for the top strip |
-| `$9000-$9DF9` | `MATHLIB`'s code and note table. The interrupt plays the table, so it's here rather than under the BASIC ROM |
+| `$9000-$9ED4` | `MATHLIB`'s code and note table. The interrupt plays the table, so it's here rather than under the BASIC ROM |
 | `$A000-$A7FF` | Character set A, in the RAM under the BASIC ROM, which the video chip sees and the CPU never reads back |
-| `$A800-$AE86` | `MATHLIB`'s data under the BASIC ROM: sprite images and the line-art steps, read with the ROM switched out |
+| `$A800-$AF86` | `MATHLIB`'s data under the BASIC ROM: the sprite images (`$A800`) and the line-art steps (`$AA00`), read with the ROM switched out |
 | `$C000-$C167` | The strip's characters while `SYS SB` makes them |
 
-`MATHLIB` is one file, `$9000-$AE86`. The game loads it from its first
+`MATHLIB` is one file, `$9000-$AF86`. The game loads it from its first
 lines with `LOAD "MATHLIB",8,1`: a `LOAD` from a running program starts it
 again from the top with its variables kept, and `LD` says it's done. The
 string area must drop below `$8000` before any string is made, since

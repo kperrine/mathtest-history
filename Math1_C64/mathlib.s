@@ -24,15 +24,16 @@
 ;                       key is waiting (left for GET: PEEK(198) > 0 tells)
 ;   SYS 36882           Wait on: go on with a wait a key cut short, for the
 ;                       time it had left
-;   SYS 36885,X,YB,M    Sprites: set up the TEST target (sprites 0-1) and the
-;                       missile (2-3) at IBM x X, its trail running down to
-;                       IBM y YB; M is the enable mask for $D015 (15 game,
-;                       12 title, 0 none). The trail's characters exist for
-;                       X = 162 (game) and X = 156 (title)
+;   SYS 36885,X,Y0,M    Sprites: set up Mathtest 2.01's rocket (sprites
+;                       0-4) with its left edge at IBM x X (154 game, 146
+;                       title) and its top starting at IBM y Y0, and the TEST
+;                       target (5-6), and clear the rocket's smoke trail; M
+;                       is the enable mask for $D015 (127 game, 31 title, 0
+;                       none)
 ;   SYS 36888,L,BY      Game frame: wait for the next frame tick (location
-;                       36916), then put the target at IBM x L and the missile
-;                       at IBM y BY, flip the missile between red and green,
-;                       and draw its trail from BY + 27 down
+;                       36916), then put the target at IBM x L and the
+;                       rocket's top at IBM y BY, and puff smoke below it for
+;                       each 3 pixels it has climbed, as 2.01 does
 ;   SYS 36891           Split on: rows 0-8 become the strip, in charset B,
 ;                       showing what was drawn there: window cells (rows
 ;                       1-8, columns 6-34) as pixels, the rest as static
@@ -68,6 +69,8 @@
 ;   36924 ($903C)  click: voice 2's attack and decay (its release the same)
 ;   36925 ($903D)  click: voice 2's fall, taken off its frequency (high
 ;                  byte) each frame until it would reach 0
+;   36926 ($903E)  added to the rocket's x: 0 or 1 shakes it on the title's
+;                  pad, as 2.01 does
 ;
 ; Waits count frames: 6/300 second on PAL (50 a second), 5/300 on NTSC
 ; (60 a second), so a wait is exact to a frame on either.
@@ -81,8 +84,8 @@ SCREEN  = $8000         ; screen in bank 2
 COLRAM  = $D800         ; color RAM
 D018_A  = $08           ; $D018: screen $8000, charset A at $A000
 SPRDAT  = $A800         ; sprite images (tools/build.py), under BASIC ROM
-ARTDAT  = $A900         ; art steps, in RAM under BASIC ROM
-SPRITES = $8400         ; sprite images in bank 2: pointers 16-19
+ARTDAT  = $AA00         ; art steps, in RAM under BASIC ROM
+SPRITES = $8400         ; sprite images in bank 2: pointers 16-22
 CHARB   = $8800         ; charset B: the window, codes 0-231, then static
 CHARA   = $A000         ; charset A, under BASIC ROM
 D018_B  = $02           ; $D018: screen $8000, charset B at $8800
@@ -99,7 +102,8 @@ SPRIMG  = 16            ; pointer to $8400: ($8400 - $8000) / 64
 
 ; Characters (tools/art.py)
 SOLID   = 95            ; hi-res $FF
-TRAIL   = 224           ; missile trail: 4 shapes of 8 (tools/build.py)
+TRAIL   = 224           ; smoke trail: 32 codes, 2 columns of rows 9-24
+TRAILG  = $A700         ; their glyphs: CHARA + TRAIL * 8
 
 ; Colors (README.md, "The screen")
 BLACK   = 0
@@ -215,6 +219,7 @@ CLK2W:  .byte $10       ; 36922: voice 2 a triangle, the drum's body
 CLK2F:  .byte $0A       ; 36923: from $0A00, 147 Hz on PAL
 CLK2A:  .byte $03       ; 36924: attack 2 ms, decay 72 ms
 CLK2S:  .byte $02       ; 36925: falling $0200 (29 Hz) a frame
+RDX:    .byte 0         ; 36926: added to the rocket's x (the title's shake)
 
 ; Work space
 ROW:    .byte 0
@@ -230,17 +235,20 @@ LASTF:  .byte 0             ; FRAMES when last counted
 FRAMET: .byte 6             ; 1/300 seconds a frame: 6 PAL, 5 NTSC
 PACEL:  .byte 0, 0          ; time to the next game frame, 1/300 s, signed
 LASTP:  .byte 0             ; FRAMES at the last game frame
-MX:     .byte 0, 0          ; missile's IBM x
+RX:     .byte 0, 0          ; the rocket's left edge, IBM x
 TX:     .byte 0, 0          ; target's sprite x
-BYV:    .byte 0             ; missile's IBM y
-TOP:    .byte 0             ; top of the trail, IBM y
-TRCOL:  .byte 0             ; trail's left column
-TRCODE: .byte 0             ; trail's first code
-TRMSKL: .byte 0             ; its bits in the left cell, and the right
-TRMSKR: .byte 0
-TRBOT:  .byte 0             ; trail's bottom row
-PHASE:  .byte 0             ; 1 while the missile is red
-TWTOP:  .byte 72            ; top of the trail drawn in the window so far
+BYV:    .byte 0             ; the rocket's top, IBM y
+TRCOL:  .byte 0             ; the smoke trail's left column (it has two)
+PUFFY:  .byte 0             ; the rocket's top at the next puff
+PUFON:  .byte 0             ; 1 while there are puffs to come
+SEED:   .byte 1             ; random puff offsets
+PFX:    .byte 0             ; the puff's left and top
+PFY:    .byte 0
+PFI:    .byte 0             ; its dot
+PX2:    .byte 0             ; a dot: IBM x, y, its bit, its trail code
+PY2:    .byte 0
+PFBIT:  .byte 0
+PFCODE: .byte 0
 SPLIT:  .byte 0             ; 1 while the split is on
 SCOUNT: .byte 0             ; static codes given out
 SMAP:   .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ; charset A code each
@@ -348,9 +356,11 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         PHA
         AND #$FE
         STA R6510
-        LDX #0
+        LDX #0          ; 7 images: 2 pages
 SPCOPY: LDA SPRDAT,X
         STA SPRITES,X
+        LDA SPRDAT+256,X
+        STA SPRITES+256,X
         INX
         BNE SPCOPY
         PLA
@@ -822,31 +832,27 @@ WTDONE: RTS
 
 ; ---------------------------------------------------------------- Sprites
 
-SPRSET: JSR ARGW        ; X: the missile's IBM x
+SPRSET: JSR ARGW        ; X: the rocket's left edge
         LDA LINNUM
-        STA MX
-        AND #4          ; 162 (x mod 8 = 2): trail shapes 0-1; 156 (4): 2-3
-        LSR A
-        TAX
-        LDA TRMASK,X
-        STA TRMSKL
-        LDA TRMASK+1,X
-        STA TRMSKR
-        TXA
-        ASL A
-        ASL A
-        ASL A
-        ORA #TRAIL
-        STA TRCODE
+        STA RX
         LDA LINNUM+1
-        STA MX+1
+        STA RX+1
+        CLC             ; the smoke lands 6-20 pixels right of it: two
+        LDA LINNUM      ; columns when X is 2 more than a multiple of 8
+        ADC #6
+        STA LINNUM
+        LDA LINNUM+1
+        ADC #0
+        STA LINNUM+1
         JSR X2COL
         STA TRCOL
-        JSR ARGW        ; YB: the trail's bottom
-        JSR Y2ROW
-        STA TRBOT
-        LDA #72
-        STA TWTOP
+        JSR ARGB        ; Y0: the first puff comes 3 pixels up, as on 2.01
+        SEC
+        SBC #3
+        STA PUFFY
+        LDA #0
+        ROL A           ; (none if Y0 < 3)
+        STA PUFON
         JSR ARGB        ; M: enable mask, set last
         PHA
         LDA #0
@@ -855,12 +861,21 @@ SPRSET: JSR ARGW        ; X: the missile's IBM x
         STA XXPAND
         STA SPMC
         STA SPBGPR
-        STA PHASE
-        LDX #3          ; pointers 16-19 ($8400-$85FF); off screen (y 0)
+        STA RDX
+        TAX             ; the trail's characters blank (writes reach the
+SCLR:   STA TRAILG,X    ; RAM under BASIC ROM)
+        INX
+        BNE SCLR
+        LDA RASTER      ; a seed for the puffs
+        ORA #1
+        STA SEED
+        LDX #6          ; pointers 16-22 ($8400-$85BF); off screen (y 0)
 SSLP:   TXA
         CLC
         ADC #SPRIMG
         STA SPRPTR,X
+        LDA SPRCOL,X
+        STA SP0COL,X
         TXA
         ASL A
         TAY
@@ -868,12 +883,26 @@ SSLP:   TXA
         STA SP0X+1,Y
         DEX
         BPL SSLP
-        LDA #WHITE      ; the target
-        STA SP0COL
-        STA SP0COL+1
         PLA
         STA SPENA
         RTS
+
+; Sprite colors: the rocket's lower 10 rows (white stripe, green fins, red
+; body), its upper 21 (white stripe, red body), then the target. Lower
+; numbers are in front, so the stripe and fins show over the body: each
+; layer is hi-res, so the rocket is exactly 2.01's, less the two end pixels
+; of its base (tools/build.py).
+;
+; The numbers matter at the split. The video chip reads sprites 0-2 at the
+; end of a line and 3-7 at the start, stopping the CPU meanwhile. The
+; switch to charset A has to land between the end of line 122 and row 9's
+; first character fetch early in line 123. With the rocket's lower layers
+; in 3-7, crossing the split, their reads at the start of lines 122 and 123
+; made it land too late (a stray pixel line, seen in VICE). In 0-2 they're
+; read at the end of line 122 and the switch follows at the start of 123;
+; the upper layers (3-4) never share line 123 with them.
+SPRCOL: .byte WHITE, GREEN, RED, WHITE, RED, WHITE, WHITE
+SPRDY:  .byte 21, 21, 21, 0, 0  ; sprites 0-4: rows below the rocket's top
 
 FRAME:  JSR ARGW        ; L: target sprite x = L + 24
         CLC
@@ -886,134 +915,240 @@ FRAME:  JSR ARGW        ; L: target sprite x = L + 24
         JSR ARGB        ; BY
         STA BYV
         JSR PACE        ; now just past line 251: move sprites unseen
-        LDA TX
-        STA SP0X
-        STA SP0X+2
-        LDA #1+50       ; the target is at IBM y 1, 21 + 12 rows
-        STA SP0X+1
+        LDA TX          ; the target (5-6) is at IBM y 1, 21 + 12 rows
+        STA SP0X+10
+        STA SP0X+12
+        LDA #1+50
+        STA SP0X+11
         LDA #1+50+21
-        STA SP0X+3
-        CLC
-        LDA MX
-        ADC #24
-        STA SP0X+4
-        STA SP0X+6
-        LDA MX+1
+        STA SP0X+13
+        CLC             ; the rocket: its sprites hold its columns 1-24,
+        LDA RX          ; so sprite x = X + shake + 1 + 24
+        ADC RDX
+        STA TMP2
+        LDA RX+1
         ADC #0
-        TAY             ; bit 8 of the missile's x
+        STA TMP
+        CLC
+        LDA TMP2
+        ADC #25
+        STA TMP2
+        LDA TMP
+        ADC #0
+        STA TMP         ; bit 8
+        LDX #0
+FRSP:   TXA
+        ASL A
+        TAY
+        LDA TMP2
+        STA SP0X,Y
         CLC
         LDA BYV
         ADC #50
-        STA SP0X+5
-        ADC #21
-        STA SP0X+7
+        ADC SPRDY,X
+        STA SP0X+1,Y
+        INX
+        CPX #5
+        BNE FRSP
         LDA #0
         LDX TX+1
         BEQ FRMX
-        ORA #$03
-FRMX:   CPY #0
+        ORA #$60
+FRMX:   LDX TMP
         BEQ FRMSB
-        ORA #$0C
+        ORA #$1F
 FRMSB:  STA MSIGX
-        LDA PHASE       ; red, green, red, ... (the IBM's PSET, PRESET)
-        EOR #1
-        STA PHASE
-        TAX
-        LDA MISCOL,X
-        STA SP0COL+2
-        STA SP0COL+3
-        ; The trail: from BY + 27 down to row TRBOT.
-        CLC
-        LDA BYV
-        ADC #27
-        STA TOP
-        LSR A
-        LSR A
-        LSR A
-        CMP TRBOT
-        BEQ FRTOP
-        BCC FRTOP
-        RTS             ; nothing below the missile yet
-FRTOP:  STA ROW
-        LDA TOP
-        AND #7
-        STA CODE        ; blank rows at the top of the first cell
-        LDA SPLIT       ; split: rows 1-8 go in the window (below)
-        BEQ FRCOL
-        LDA ROW
-        CMP #9
-        BCS FRCOL
-        LDA #9
-        STA ROW
-        LDA #0
-        STA CODE
-FRCOL:  LDA TRCOL
-        STA COL
-FRROW:  LDA ROW
-        JSR SETPTR      ; (uses X)
-        LDA CODE
-        CLC
-        ADC TRCODE
-        LDY #0
-        STA (PTR),Y
-        ADC #8
-        INY
-        STA (PTR),Y
-        LDA #RED
-        STA (CPTR),Y
-        DEY
-        STA (CPTR),Y
-        LDA #0          ; cells below the first are full
-        STA CODE
-        LDA ROW
-        CMP TRBOT
-        BEQ FRWIN
-        INC ROW
-        BNE FRROW
-        ; In the window: red (pattern 11) from TOP down to what's there,
-        ; the same bits as rows 9-24's characters: the missile is 10 wide
-        ; from an even x, so its fat pixels are exactly it.
-FRWIN:  LDA SPLIT
+        ; Smoke: 2.01 puffs each time the rocket climbs 3 pixels; this
+        ; climbs 4 or 5 a frame, so it puffs for each 3 passed.
+FRPUF:  LDA PUFON
         BEQ FRDONE
-        LDA TOP
-        STA PY
-FRWLP:  LDA PY
-        CMP TWTOP
-        BCS FRWEND
-        LSR A
-        LSR A
-        LSR A
-        STA ROW
-        LDA TRCOL
-        STA COL
-        JSR MCCELL
-        LDA PY
-        AND #7
-        TAY
-        LDA (BPTR),Y
-        ORA TRMSKL
-        STA (BPTR),Y
-        INC COL
-        JSR MCCELL
-        LDA PY
-        AND #7
-        TAY
-        LDA (BPTR),Y
-        ORA TRMSKR
-        STA (BPTR),Y
-        INC PY
-        BNE FRWLP
-FRWEND: LDA TOP
-        CMP TWTOP
-        BCS FRDONE
-        STA TWTOP
+        LDA PUFFY
+        CMP BYV
+        BCC FRDONE      ; not up to the next puff yet
+        JSR PUFF
+        SEC
+        LDA PUFFY
+        SBC #3
+        STA PUFFY
+        BCS FRPUF
+        LDA #0          ; past the top
+        STA PUFON
 FRDONE: RTS
 
-MISCOL: .byte GREEN, RED
-; The trail's bits in its left and right cells (tools/build.py's shapes):
-; the game's x 162-171, the title's 156-165. Even widths from even x, so
-; the window's fat pixels draw the same as rows 9-24's characters.
-TRMASK: .byte $3F, $F0, $0F, $FC
+; A puff of smoke: 2.01's rt, XORed in at x X + 5 + (1 to 6), y PUFFY + 26
+; (behind the rocket's fins, seen as it climbs away). Its dots go into the
+; trail's characters in rows 9-24, and into the window above while the
+; split is on, so they're single pixels everywhere.
+PUFF:   JSR RAND
+        CLC
+        ADC #5
+        ADC RX          ; (the rocket is left of x 256)
+        STA PFX
+        CLC
+        LDA PUFFY
+        ADC #26
+        STA PFY
+        LDA R6510       ; BASIC ROM out: the trail's glyphs are read
+        PHA
+        AND #$FE
+        STA R6510
+        LDX #5
+PFLP:   STX PFI
+        CLC
+        LDA PFX
+        ADC PUFDX,X
+        STA PX2
+        CLC
+        LDA PFY
+        ADC PUFDY,X
+        STA PY2
+        JSR XDOT
+        LDX PFI
+        DEX
+        BPL PFLP
+        PLA
+        STA R6510
+        LDA #$FF        ; PLOT's cell is no longer ready
+        STA LASTR
+        RTS
+
+; 2.01's puff (rt), 11x4: its six dots (tools/build.py checks them).
+PUFDX:  .byte 0, 6, 3, 9, 7, 1
+PUFDY:  .byte 0, 0, 1, 1, 2, 3
+
+; XOR the dot at IBM (PX2, PY2).
+XDOT:   LDA PY2
+        CMP #200
+        BCC XDROW
+        RTS
+XDROW:  LSR A
+        LSR A
+        LSR A
+        STA ROW
+        LDA PX2
+        LSR A
+        LSR A
+        LSR A
+        STA COL
+        LDA PX2
+        AND #7
+        TAX
+        LDA BITTAB,X
+        STA PFBIT
+        LDA ROW
+        CMP #9
+        BCS XDA         ; rows 9-24: the trail's own characters
+        LDA SPLIT       ; rows 1-8: the window, while the split is on
+        BEQ XDNO
+        LDA ROW
+        BEQ XDNO
+        LDA COL
+        CMP #WINCOL
+        BCC XDNO
+        CMP #WINCOL+29
+        BCS XDNO
+        JSR WINPTR      ; BPTR: the cell's bytes
+        LDA ROW
+        JSR SETPTR      ; CPTR: its color
+        LDY #0
+        LDA (CPTR),Y
+        AND #$08
+        BEQ XDDOT       ; hi-res (text, the logo): XOR into it, as 2.01 did
+        LDY #7          ; multicolor: if blank, make it hi-res white
+        LDA #0
+XDBL:   ORA (BPTR),Y
+        DEY
+        BPL XDBL
+        TAX
+        BNE XDDOT       ; (not blank: XOR the bit as it is)
+        LDA #WHITE
+        LDY #0
+        STA (CPTR),Y
+        BNE XDDOT       ; always (A is WHITE)
+XDNO:   RTS
+XDA:    LDA COL
+        SEC
+        SBC TRCOL
+        CMP #2
+        BCS XDNO       ; outside the trail's two columns
+        ASL A
+        ASL A
+        ASL A
+        ASL A
+        STA TMP2
+        LDA ROW
+        SEC
+        SBC #9
+        ORA TMP2
+        CLC
+        ADC #TRAIL
+        STA PFCODE
+        LDA ROW
+        JSR SETPTR
+        LDY #0
+        LDA (PTR),Y
+        CMP PFCODE
+        BEQ XDOLD
+        STA GPTR        ; first dot in this cell: copy what it shows into
+        LDA #0          ; the trail's character, white hi-res
+        STA GPTR+1
+        ASL GPTR
+        ROL GPTR+1
+        ASL GPTR
+        ROL GPTR+1
+        ASL GPTR
+        ROL GPTR+1
+        CLC
+        LDA GPTR+1
+        ADC #>CHARA
+        STA GPTR+1
+        JSR TRGPTR
+        LDY #7
+XDCP:   LDA (GPTR),Y
+        STA (BPTR),Y
+        DEY
+        BPL XDCP
+        INY
+        LDA PFCODE
+        STA (PTR),Y
+        LDA #WHITE
+        STA (CPTR),Y
+XDOLD:  JSR TRGPTR
+XDDOT:  LDA PY2
+        AND #7
+        TAY
+        LDA (BPTR),Y
+        EOR PFBIT
+        STA (BPTR),Y
+XDRTS:  RTS
+
+; BPTR = the glyph of trail code PFCODE.
+TRGPTR: LDA PFCODE
+        SEC
+        SBC #TRAIL
+        ASL A
+        ASL A
+        ASL A
+        STA BPTR
+        LDA #>TRAILG
+        STA BPTR+1
+        RTS
+
+; A = 1 to 6, from an 8-bit shift register.
+RAND:   LDA SEED
+        ASL A
+        BCC RNOX
+        EOR #$1D
+RNOX:   STA SEED
+RMOD:   CMP #6
+        BCC ROK
+        SBC #6
+        BCS RMOD        ; always
+ROK:    CLC
+        ADC #1
+        RTS
+
+BITTAB: .byte $80, $40, $20, $10, $08, $04, $02, $01
 
 ; Wait for the next game frame: PERIOD after the last one, on a frame tick
 ; (so sprites move in the bottom border). If BASIC ran late, catch up.

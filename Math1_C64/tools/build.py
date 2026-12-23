@@ -31,12 +31,13 @@ import d64  # noqa: E402
 import tunes  # noqa: E402
 
 CGA_FONT = os.path.join(HERE, "..", "MATH1", "SMCHARST.DAT")
+MATH201_DATA = os.path.join(HERE, "..", "MATH201S", "MATHTEST.DAT")
 
 LIB_START = 0x9000      # MATHLIB: code, CPU-only RAM in bank 2
 CHARSET_A = 0xA000      # charset A, in RAM under BASIC ROM
 SPRITE_DATA = 0xA800    # sprite images (mathlib.s SPRDAT), copied to $8400
-ART_DATA = 0xA900       # art steps (mathlib.s ARTDAT), under BASIC ROM
-TRAIL = 224             # missile trail characters (mathlib.s TRAIL)
+ART_DATA = 0xAA00       # art steps (mathlib.s ARTDAT), under BASIC ROM
+TRAIL = 224             # smoke trail characters (mathlib.s TRAIL)
 DATA_END = 0xC000       # end of the RAM under BASIC ROM
 BASIC_START = 0x0801
 BASIC_TOP = 0x8000      # MEMTOP, set by each program: POKE 55,0: POKE 56,128
@@ -67,34 +68,70 @@ def convert_font(path):
     return bytes(font)
 
 
-def trail_glyphs():
-    """The missile trail's characters, 8 per shape from code TRAIL: shape
-    byte in every row, then with 1-7 rows blank at the top (the trail's top
-    cell). Shapes: the game's missile, x 162-171 (cells at 160 and 168),
-    then the title's, x 156-165 (cells at 152 and 160). The IBM's is 11
-    wide; 10 from an even x lets the split's fat pixels (rows 1-8) draw it
-    exactly as these do, instead of a pixel wider. mathlib.s's TRMASK has
-    the same bytes."""
-    glyphs = bytearray()
-    for shape in (0x3F, 0xF0, 0x0F, 0xFC):
-        for blank in range(8):
-            glyphs += bytes([0] * blank + [shape] * (8 - blank))
-    return bytes(glyphs)
+def math201_images():
+    """Mathtest 2.01's rocket (rc) and smoke puff (rt) as rows of CGA colors
+    (0 black, 1 green, 2 red, 3 brown). MATHTEST.DAT is a BLOAD image of
+    the program's integer arrays, laid end to end in the order its DIM
+    statements give them, from s1(0); rc and rt come after these. Each is
+    a GET image: width in bits, height, then rows of 2-bit pixels."""
+    before = [717, 881, 241, 2999, 631, 891, 501, 95, 78, 95 * 10, 78 * 10, 10]
+    with open(MATH201_DATA, "rb") as f:
+        data = f.read()
+    if data[0] != 0xFD:
+        raise SystemExit(f"{MATH201_DATA} is not a BLOAD image")
+
+    def image(offset):
+        width = int.from_bytes(data[offset:offset + 2], "little") // 2
+        height = int.from_bytes(data[offset + 2:offset + 4], "little")
+        stride = (width * 2 + 7) // 8
+        rows = []
+        for y in range(height):
+            row = data[offset + 4 + y * stride:offset + 4 + (y + 1) * stride]
+            rows.append([(row[x // 4] >> (6 - 2 * (x % 4))) & 3 for x in range(width)])
+        return rows
+    rc = 7 + 2 * sum(before)
+    rt = rc + 2 * 111
+    return image(rc), image(rt)
 
 
-def sprite_images(font):
-    """Four 64-byte sprites: the TEST target (the IBM's GET (23,63)-(31,95)
-    of the title's TEST stack: a blank row and column, then T, E, S, T in
-    the font, 9x33) as 21 rows and 12, and the missile (10x27 solid) as 21
-    rows and 6."""
+def rocket_sprites(rocket):
+    """Five 64-byte sprites from 2.01's 26x31 rocket, one color each, its
+    columns 1-24 (columns 0 and 25 hold only the two end pixels of its base
+    line), in mathlib.s's sprite order: rows 21-30's brown stripe and nozzle
+    (white here), green fins and red body, then rows 0-20's stripe and
+    body."""
+    if (len(rocket[0]), len(rocket)) != (26, 31):
+        raise SystemExit("2.01's rocket isn't 26x31")
+    if [(y, x) for y, r in enumerate(rocket) for x in (0, 25) if r[x]] != [(29, 0), (29, 25)]:
+        raise SystemExit("2.01's rocket has more outside columns 1-24 than expected")
+
+    def layer(color, top, bottom):
+        lines = []
+        for y in range(top, bottom):
+            bits = sum(1 << (23 - x) for x in range(24) if rocket[y][x + 1] == color)
+            lines.append(bits.to_bytes(3, "big"))
+        return b"".join(lines).ljust(64, b"\0")
+    return (layer(3, 21, 31) + layer(1, 21, 31) + layer(2, 21, 31)
+            + layer(3, 0, 21) + layer(2, 0, 21))
+
+
+def puff_dots(puff):
+    """2.01's smoke puff as (x, y) dots, which mathlib.s's PUFDX and PUFDY
+    must match."""
+    return [(x, y) for y, r in enumerate(puff) for x, p in enumerate(r) if p]
+
+
+def sprite_images(font, rocket):
+    """Seven 64-byte sprites: 2.01's rocket in five, then the TEST target
+    (the IBM's GET (23,63)-(31,95) of the title's TEST stack: a blank row
+    and column, then T, E, S, T in the font, 9x33) as 21 rows and 12."""
     rows = [0] + [font[(ord(c) - 32) * 8 + r] for c in "TEST" for r in range(8)]
     target = [bytes([g >> 1, (g & 1) << 7, 0]) for g in rows]
-    missile = [bytes([0xFF, 0xC0, 0])] * 27
 
     def sprite(lines):
         return b"".join(lines).ljust(64, b"\0")
-    return (sprite(target[:21]) + sprite(target[21:]) + sprite(missile[:21])
-            + sprite(missile[21:]))
+    return (rocket_sprites(rocket) + sprite(target[:21])
+            + sprite(target[21:])).ljust(512, b"\0")
 
 
 def build_library():
@@ -117,8 +154,15 @@ def build_library():
     charset, screens, steps, codes_used = art.build(font)
     if codes_used > TRAIL:
         raise SystemExit(f"line art runs into the trail's characters at code {TRAIL}")
-    charset = charset[:TRAIL * 8] + trail_glyphs()
-    sprites = sprite_images(font)
+    charset = charset[:TRAIL * 8] + bytes(32 * 8)  # the smoke trail's, blank
+    rocket, puff = math201_images()
+    sprites = sprite_images(font, rocket)
+    if SPRITE_DATA + len(sprites) > ART_DATA:
+        raise SystemExit("sprite images run into the art steps")
+    dots = puff_dots(puff)
+    table = code[symbols["PUFDX"] - origin:symbols["PUFDX"] - origin + 12]
+    if sorted(dots) != sorted(zip(table[:6], table[6:])):
+        raise SystemExit(f"mathlib.s's PUFDX and PUFDY aren't 2.01's puff {dots}")
     data = art.encode(steps)
     if ART_DATA + len(data) > DATA_END:
         raise SystemExit("art data runs past $BFFF")
