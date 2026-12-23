@@ -375,6 +375,7 @@ TRON:   .byte 0             ; 1 while the trill plays
 TRSEG:  .byte 0             ; its segment
 TRPH:   .byte 0             ; 1 when the bass sounded last
 TRLEFT: .byte 0, 0          ; time left in the segment, 1/300 s
+TRT:    .byte 0
 EXX:    .byte 0             ; its left edge and top, IBM x and y
 EXY:    .byte 0
 
@@ -2078,11 +2079,18 @@ TRPLAY: LDA PCTRL       ; (from PLAYE: X is 0, interrupts off)
         STA C2SWP
         STA TRSEG
         STA TRPH
-        STA ATDCY1      ; struck at once, full while held
+        LDA TRREL       ; attack, decay and release all at one rate: a
+        AND #$0F        ; voice struck again during its release, at a
+        STA TRT         ; faster attack, can find the envelope's rate
+        ASL A           ; counter already past the attack's period, and
+        ASL A           ; then waits for it to count all the way round,
+        ASL A           ; up to 33 ms (the SID's ADSR delay): notes went
+        ASL A           ; missing. At one rate the counter never is.
+        ORA TRT
+        STA ATDCY1
         STA ATDCY2
-        LDA TRREL
-        AND #$0F
-        ORA #$F0
+        LDA TRT
+        ORA #$F0        ; full while held
         STA SUREL1
         STA SUREL2
         JSR TRLOAD

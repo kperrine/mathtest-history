@@ -353,8 +353,13 @@ The sounds were then tuned by ear:
   2: each is struck for its frame and released through the other's, so it
   keeps the speaker's chop but softer, each note's tail sounding under the
   next. The release (`POKE 36940`, 2: 48 ms) sets how much: 0 chops as
-  the speaker did, higher blurs toward a held chord. `POKE 36939,0` brings
-  back Version 1's tune.
+  the speaker did, higher blurs toward a held chord. The attack goes at
+  the same rate. With a faster attack than release, notes went missing
+  for 100-200 ms at a time: a voice struck again during its release found
+  the envelope's rate counter past the attack's period and waited for it
+  to count all the way round, up to 33 ms (the SID's ADSR delay), more
+  than the note. At one rate that can't happen. `POKE 36939,0` brings back
+  Version 1's tune.
 
 `SNDTEST` lists the click's nine settings (filter cutoff, noise pitch and
 decay, waveforms, resonance, the drum's pitch, decay and fall) and the
@@ -436,7 +441,7 @@ The video chip uses bank 2, `$8000-$BFFF`.
 | `$8400-$863F` | Sprite images: the rocket (5), the target (2), the explosion (2) |
 | `$8640-$87DF` | The note table, then tune 1's trill (`$87A0`). The interrupt plays them, so they can't be under the BASIC ROM |
 | `$8800-$8FFF` | Character set B, for the top strip |
-| `$9000-$9FAA` | `MATHLIB`'s code |
+| `$9000-$9FB8` | `MATHLIB`'s code |
 | `$A000-$A7FF` | Character set A, in the RAM under the BASIC ROM, which the video chip sees and the CPU never reads back |
 | `$A800-$B4C8` | `MATHLIB`'s data under the BASIC ROM, read with the ROM switched out: the sprite images and note table (`$A800`, copied to `$8400-$87FF` at set-up), the line-art steps (`$AC00`) and the code for `$C400` (`$B200`) |
 | `$C000-$C167` | The strip's characters while `SYS SB` makes them |
