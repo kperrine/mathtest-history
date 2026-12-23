@@ -332,10 +332,12 @@ The sounds were then tuned by ear:
 - **The rocket's roar** (Version 1.1, new to this port) is noise on voice 3
   through the low-pass filter, from liftoff. Each game frame (`SYS GF`)
   sets it by the rocket's height: the cutoff falls 1 step for each 2
-  pixels climbed, so the roar dulls, and the sustain level 1 for each 12,
-  so it fades; lowering the sustain while a note holds makes the SID fade
-  to it at the decay rate, smoothly. Recorded from VICE, a game launch
-  falls about 15 dB and from about 2.5 kHz to 0.5 kHz in its 1.1 seconds.
+  pixels climbed, so the roar dulls, and the sustain level 1 for each 10,
+  so it fades, to 2/15 of full at the top of a game launch; lowering the
+  sustain while a note holds makes the SID fade to it at the decay rate,
+  smoothly. Recorded from VICE with a step of 12 (tuned to 10 by ear
+  since), a game launch fell about 15 dB and from about 2.5 kHz to 0.5 kHz
+  in its 1.1 seconds.
   It plays on the title, in the demo, and in the game when sound is on,
   and stops at the explosion, at a tune or effect (a miss), or at a new
   screen.
@@ -405,7 +407,7 @@ After the jump table, BASIC can `PEEK` and `POKE`:
 | 36935 | Launch: the filter cutoff at liftoff, high byte ($50); it falls 1 for each 2 pixels climbed, to 4 |
 | 36936 | Launch: resonance, high nibble ($40) |
 | 36937 | Launch: attack and decay ($58: 56 ms, 300 ms; the decay smooths the fade) |
-| 36938 | Launch: pixels climbed for each step down in volume (12; 0, none) |
+| 36938 | Launch: pixels climbed for each step down in volume (10; 0, none) |
 
 ## Memory map
 

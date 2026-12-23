@@ -275,7 +275,7 @@ LNFRQ:  .byte $28       ; 36934: launch: the noise's frequency
 LNCUT:  .byte $50       ; 36935: its cutoff at liftoff
 LNRES:  .byte $40       ; 36936: resonance
 LNAD:   .byte $58       ; 36937: attack 56 ms, decay 300 ms
-LNFADE: .byte 12        ; 36938: pixels a volume step
+LNFADE: .byte 10        ; 36938: pixels a volume step
 
 ; Work space
 ROW:    .byte 0
