@@ -9,8 +9,8 @@ The disk holds:
   CHARTEST  character set test (chartest.bas)
   ARTTEST   line art and text test (arttest.bas)
   SNDTEST   sound test: the tunes, effects and click (sndtest.bas)
-  MATHLIB   machine language and the tunes at $9000, charset A at $A000, sprites at $A800,
-            art steps at $A900
+  MATHLIB   machine language at $9000, charset A at $A000, sprites and the
+            note table at $A800 (copied to $8400 and $8600), art steps at $AC00
 
 The 6502 assembler is the Apple II port's: ../Math1_Apple2/tools/asm6502.py.
 """
@@ -35,8 +35,10 @@ MATH201_DATA = os.path.join(HERE, "..", "MATH201S", "MATHTEST.DAT")
 
 LIB_START = 0x9000      # MATHLIB: code, CPU-only RAM in bank 2
 CHARSET_A = 0xA000      # charset A, in RAM under BASIC ROM
-SPRITE_DATA = 0xA800    # sprite images (mathlib.s SPRDAT), copied to $8400
-ART_DATA = 0xAA00       # art steps (mathlib.s ARTDAT), under BASIC ROM
+SPRITE_DATA = 0xA800    # sprite images and the note table (mathlib.s SPRDAT),
+                        # 1 KB copied to $8400-$87FF
+TUNE_TABLE = 0x8600     # the note table there (mathlib.s TUNES)
+ART_DATA = 0xAC00       # art steps (mathlib.s ARTDAT), under BASIC ROM
 TRAIL = 224             # smoke trail characters (mathlib.s TRAIL)
 DATA_END = 0xC000       # end of the RAM under BASIC ROM
 BASIC_START = 0x0801
@@ -138,25 +140,25 @@ def build_library():
     """Assemble mathlib.s and pack it with charset A and the art steps into
     one image from LIB_START. Returns (image, {segment: (start, end)},
     {screen: [art step numbers]}, codes used in charset A)."""
-    notes, _ = tunes.table()  # mathlib.s includes build/tunes.bin
-    os.makedirs(os.path.join(HERE, "build"), exist_ok=True)
-    with open(os.path.join(HERE, "build", "tunes.bin"), "wb") as f:
-        f.write(notes)
+    notes, _ = tunes.table()  # after the sprites, copied with them to TUNES
+    if len(notes) > 512:
+        raise SystemExit("the note table is over 512 bytes")
     origin, code, symbols = asm6502.assemble(os.path.join(HERE, "mathlib.s"))
     if origin != LIB_START:
         raise SystemExit(f"mathlib.s starts at ${origin:04X}, not ${LIB_START:04X}")
     if origin + len(code) > CHARSET_A:
         raise SystemExit(f"mathlib.s runs into charset A at ${CHARSET_A:04X}")
-    if (symbols["ARTDAT"], symbols["SPRDAT"], symbols["TRAIL"], symbols["SOLID"]) \
-            != (ART_DATA, SPRITE_DATA, TRAIL, art.SOLID):
-        raise SystemExit("mathlib.s and the build disagree on ARTDAT, SPRDAT, TRAIL or SOLID")
+    if (symbols["ARTDAT"], symbols["SPRDAT"], symbols["TRAIL"], symbols["SOLID"],
+            symbols["TUNES"]) != (ART_DATA, SPRITE_DATA, TRAIL, art.SOLID, TUNE_TABLE):
+        raise SystemExit("mathlib.s and the build disagree on ARTDAT, SPRDAT, TRAIL, "
+                         "SOLID or TUNES")
     font = convert_font(CGA_FONT)
     charset, screens, steps, codes_used = art.build(font)
     if codes_used > TRAIL:
         raise SystemExit(f"line art runs into the trail's characters at code {TRAIL}")
     charset = charset[:TRAIL * 8] + bytes(32 * 8)  # the smoke trail's, blank
     rocket, puff = math201_images()
-    sprites = sprite_images(font, rocket)
+    sprites = sprite_images(font, rocket) + notes.ljust(512, b"\0")
     if SPRITE_DATA + len(sprites) > ART_DATA:
         raise SystemExit("sprite images run into the art steps")
     dots = puff_dots(puff)
@@ -170,7 +172,7 @@ def build_library():
              + sprites + data)
     spans = {"code": (origin, origin + len(code) - 1),
              "charset A": (CHARSET_A, CHARSET_A + len(charset) - 1),
-             "sprites": (SPRITE_DATA, SPRITE_DATA + len(sprites) - 1),
+             "sprites, notes": (SPRITE_DATA, SPRITE_DATA + len(sprites) - 1),
              "art steps": (ART_DATA, ART_DATA + len(data) - 1)}
     return image, spans, screens, codes_used
 
@@ -223,7 +225,7 @@ def main():
         f.write(image)
 
     for name, (start, end) in spans.items():
-        print(f"  {name:9} ${start:04X}-${end:04X} ({end - start + 1} bytes)")
+        print(f"  {name:14} ${start:04X}-${end:04X} ({end - start + 1} bytes)")
     print(f"  charset A uses {codes_used} codes for text and art, {256 - TRAIL} for the trail")
     print("  art steps: " + ", ".join(f"{n} {ids[0]}" + (f"-{ids[-1]}" if len(ids) > 1 else "")
                                      for n, ids in screens.items()))

@@ -51,6 +51,11 @@
 ;   SYS 36906           Click (the IBM's SOUND 0,...): a light thump, a drum's:
 ;                       noise on voice 3 through the low-pass filter, and a
 ;                       low tone on voice 2 falling in pitch (36917-36925)
+;   SYS 36909,S         Flash: Mathtest 3.0's screen flash, the background
+;                       and border through dark gray, light gray, white,
+;                       light gray, dark gray and back, about 0.6 second;
+;                       with S = 1, its rumble on voice 1 (36928-36931).
+;                       Returns at once: the interrupt runs it
 ;
 ; Locations BASIC may read or set:
 ;   36912 ($9030)  text color for SYS 36870 (C64 color RAM value)
@@ -73,6 +78,12 @@
 ;                  pad, as 2.01 does
 ;   36927 ($903F)  the smoke trail's color, 0-7 (3, cyan): a hi-res cell's
 ;                  color RAM, so its dots stay one pixel wide
+;   36928 ($9040)  rumble: voice 1's waveform at each frame's update ($40
+;                  pulse, $80 noise, $20 sawtooth, $10 triangle)
+;   36929 ($9041)  rumble: its waveform at the mid-frame update (0: the same)
+;   36930 ($9042)  rumble: pulse width, high nibble (0-15; 8 is square)
+;   36931 ($9043)  rumble: sustain and release, as $D406 (the release is
+;                  its tail once the flash ends)
 ;
 ; Waits count frames: 6/300 second on PAL (50 a second), 5/300 on NTSC
 ; (60 a second), so a wait is exact to a frame on either.
@@ -85,9 +96,11 @@
 SCREEN  = $8000         ; screen in bank 2
 COLRAM  = $D800         ; color RAM
 D018_A  = $08           ; $D018: screen $8000, charset A at $A000
-SPRDAT  = $A800         ; sprite images (tools/build.py), under BASIC ROM
-ARTDAT  = $AA00         ; art steps, in RAM under BASIC ROM
+SPRDAT  = $A800         ; sprite images and the note table (tools/build.py),
+                        ; under BASIC ROM: 4 pages, copied to SPRITES
+ARTDAT  = $AC00         ; art steps, in RAM under BASIC ROM
 SPRITES = $8400         ; sprite images in bank 2: pointers 16-22
+TUNES   = $8600         ; the note table (tools/tunes.py), copied with them
 CHARB   = $8800         ; charset B: the window, codes 0-231, then static
 CHARA   = $A000         ; charset A, under BASIC ROM
 D018_B  = $02           ; $D018: screen $8000, charset B at $8800
@@ -113,6 +126,7 @@ WHITE   = 1             ; IBM brown
 RED     = 2
 GREEN   = 5
 CYAN    = 3
+DKGRAY  = 11
 LTRED   = 10
 LTGRAY  = 15
 
@@ -209,7 +223,7 @@ LINESW  = 122           ; last pixel line of row 8
         JMP EFFECT      ; 36900
         JMP TUNE        ; 36903
         JMP CLICK       ; 36906
-        JMP NONE        ; 36909: reserved
+        JMP FLASH       ; 36909
 TXTCOL: .byte WHITE     ; 36912
 TOPCS:  .byte D018_A    ; 36913
 BOTCS:  .byte D018_A    ; 36914
@@ -226,6 +240,10 @@ CLK2A:  .byte $03       ; 36924: attack 2 ms, decay 72 ms
 CLK2S:  .byte $02       ; 36925: falling $0200 (29 Hz) a frame
 RDX:    .byte 0         ; 36926: added to the rocket's x (the title's shake)
 SMOKE:  .byte CYAN      ; 36927: the smoke trail's color (0-7)
+RMWVA:  .byte $40       ; 36928: rumble: a pulse at the frame's update,
+RMWVB:  .byte $80       ; 36929: noise at the mid-frame one
+RMPW:   .byte $02       ; 36930: a narrow pulse (1/8), buzzy as a speaker's
+RMSR:   .byte $F8       ; 36931: full sustain, a 300 ms tail
 
 ; Work space
 ROW:    .byte 0
@@ -292,6 +310,16 @@ PKNEE:  .byte 0             ; time from a fresh gate to the knee, 1/300 s; 0 non
 KLEFT:  .byte 0             ; time left to the knee, 0 when past or none
 C2FREQ: .byte 0             ; the click's voice 2 frequency (high byte)
 C2SWP:  .byte 0             ; its fall a frame, 0 when done
+FXACT:  .byte 0             ; 1 while the screen flashes
+FXSTEP: .byte 0             ; its step, 0-4
+FXLEFT: .byte 0             ; time left in the step, 1/300 s
+FXWANT: .byte 0             ; 1: the rumble starts with step 0
+FXSND:  .byte 0             ; 1 while the rumble sounds
+FXSAVB: .byte 0             ; the border and background to come back to
+FXSAVG: .byte 0
+RMF:    .byte 0, 0          ; the rumble's frequency before its randomness
+RMW:    .byte 0             ; the waveform of this update
+RSEED:  .byte $A5           ; the interrupt's own random numbers
 
 NONE:   RTS
 
@@ -333,6 +361,8 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         STA SPLIT
         STA PLAYNG
         STA CLICKT
+        STA FXACT
+        STA FXSND
         ; SID: voice 1 a 50% pulse, as the PC speaker's square wave, full
         ; sustain and the fastest attack and release (each entry sets its
         ; own); voices 3 and 2 the click, through the low-pass filter.
@@ -357,16 +387,22 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         STA VCREG3
         LDA #$1F
         STA SIGVOL
-        ; Copy the sprite images to $8400, BASIC ROM out while reading.
+        ; Copy the sprite images and the note table to $8400-$87FF, BASIC
+        ; ROM out while reading. The interrupt plays the table, so it can't
+        ; stay under the ROM.
         LDA R6510
         PHA
         AND #$FE
         STA R6510
-        LDX #0          ; 7 images: 2 pages
+        LDX #0          ; 7 images in 2 pages, the table in 2
 SPCOPY: LDA SPRDAT,X
         STA SPRITES,X
         LDA SPRDAT+256,X
         STA SPRITES+256,X
+        LDA SPRDAT+512,X
+        STA SPRITES+512,X
+        LDA SPRDAT+768,X
+        STA SPRITES+768,X
         INX
         BNE SPCOPY
         PLA
@@ -486,13 +522,20 @@ SWDLY:  DEX
 SWLATE: STA VMCSB
         LDA #LINEBOT
         STA RASTER
-        JMP IRQEND
+        LDA FXSND       ; the rumble's second update of the frame
+        BEQ SWEND
+        LDA RMWVB
+        BNE SWRUM
+        LDA RMWVA
+SWRUM:  JSR RMUPD
+SWEND:  JMP IRQEND
 IRQBOT: LDA TOPCS       ; rows 0-8 of the next frame
         STA VMCSB
         LDA #LINETOP
         STA RASTER
         INC FRAMES
         JSR PLAYER
+        JSR FXFRM
         JMP IRQKEY
 
 ; ---------------------------------------------------------------- Arguments
@@ -1430,9 +1473,11 @@ PUSTAT: LDA CODE
         STA (PTR),Y
         RTS
 
-; Make window cell ROW, COL multicolor if it's hi-res (text, logo): each
-; pair of pixels with either set takes the pattern of the cell's color.
-; Leaves BPTR at the cell.
+; Make window cell ROW, COL multicolor if it's hi-res (text, logo, smoke):
+; each pair of pixels with either set becomes pattern 11, and color RAM
+; keeps the cell's color for it, so the cell looks the same, only fatter.
+; (Patterns 01 and 10 are shared colors: 10 is the starburst's.) Leaves
+; BPTR at the cell.
 MCCELL: JSR WINPTR
         LDA ROW
         JSR SETPTR
@@ -1441,9 +1486,7 @@ MCCELL: JSR WINPTR
         AND #$08
         BNE MCDONE
         LDA (CPTR),Y
-        AND #$07
-        TAX
-        LDA HC2PAT,X
+        ORA #$08        ; multicolor, pattern 11 in the cell's color
         STA PATMC
         LDY #7
 MCLP:   LDA (BPTR),Y
@@ -1454,8 +1497,7 @@ MCLP:   LDA (BPTR),Y
 MCPAIR: LDA TMP
         AND PMASK,X
         BEQ MCSKIP
-        LDA PATMC
-        AND PMASK,X
+        LDA PMASK,X     ; pattern 11
         ORA TMP2
         STA TMP2
 MCSKIP: DEX
@@ -1464,15 +1506,14 @@ MCSKIP: DEX
         STA (BPTR),Y
         DEY
         BPL MCLP
-        LDA #MCRED
+        LDA PATMC
         LDY #0
         STA (CPTR),Y
 MCDONE: RTS
 
-PATMC:  .byte 0
+PATMC:  .byte 0             ; the promoted cell's color RAM
 PMASK:  .byte $C0, $30, $0C, $03
 NMASK:  .byte $3F, $CF, $F3, $FC
-HC2PAT: .byte $00, $AA, $FF, $AA, $AA, $55, $AA, $AA ; hi-res color: pattern
 PATTAB: .byte $00, $55, $FF, $AA        ; IBM color 0-3: pattern 00/01/11/10
 
 ; ---------------------------------------------------------------- Line
@@ -1762,6 +1803,12 @@ PLAYE:  SEC
         AND #7
         TAX
         SEI
+        LDA #0          ; voice 1 is the tune's: a rumble stops, and its
+        STA FXSND       ; pulse is square again
+        STA FXWANT
+        STA PWLO1
+        LDA #$08
+        STA PWHI1
         LDA PCTRL       ; gate off first, so the first note starts afresh
         JSR SETCTL
         LDA TUNES+24,X  ; the entry's waveform, envelope and ring partner,
@@ -1842,10 +1889,149 @@ CLONE:  LDA #2          ; gate off at the second frame tick
         STA CLICKT
         RTS
 
-; The note table (tools/tunes.py): for entries 1-8 their first notes, ends,
-; waits, waveforms, attack/decay, sustain/release and ring partners; then
-; 8 bytes a note.
-TUNES:  .incbin "build/tunes.bin"
+; ---------------------------------------------------------------- Flash
+
+; SYS 36909,S: Mathtest 3.0's screenflash. The interrupt at the bottom of
+; the frame steps the border and background through FXCOL, so the colors
+; change below the last text row, never partway down the screen. With S,
+; voice 1 rumbles as 3.0's speaker did: 3.0 queued 1/291-second notes of
+; 40-140 Hz, each followed by an inaudible 32767 Hz one, rising, random,
+; rising, steady and falling with the flash's steps. Here voice 1's
+; frequency follows the same course, updated twice a frame (at the bottom
+; and at the split), with a random step on top and a random pulse width;
+; the two updates can take different waveforms (36928, 36929).
+FLASH:  JSR ARGB        ; S
+        SEI
+        STA FXWANT
+        LDA FXACT
+        BNE FLRUN       ; flashing already: keep the colors saved then
+        LDA BORDER
+        AND #$0F
+        STA FXSAVB
+        LDA BGCOL0
+        AND #$0F
+        STA FXSAVG
+FLRUN:  LDA #1
+        STA FXACT
+        LDA #$FF        ; step 0 begins at the next frame's bottom
+        STA FXSTEP
+        LDA #0
+        STA FXLEFT
+        LDA FXWANT
+        BEQ FLGO
+        LDA #0          ; voice 1 is the rumble's: a tune stops
+        STA PLAYNG
+        STA KLEFT
+FLGO:   CLI
+        RTS
+
+; Once a frame, from the interrupt at the bottom.
+FXFRM:  LDA FXACT
+        BNE FXGO
+        RTS
+FXGO:   LDA FXLEFT
+        SEC
+        SBC FRAMET
+        STA FXLEFT
+        BEQ FXNEXT
+        BCS FXSND1      ; the step goes on
+FXNEXT: INC FXSTEP
+        LDX FXSTEP
+        CPX #5
+        BCS FXEND
+        LDA FXCOL,X
+        STA BORDER
+        STA BGCOL0
+        LDA FXTIM,X
+        STA FXLEFT
+        LDA FXF0L,X
+        STA RMF
+        LDA FXF0H,X
+        STA RMF+1
+        TXA
+        BNE FXSND1
+        LDA FXWANT      ; step 0: the rumble starts
+        BEQ FXRTS
+        LDA #0
+        STA ATDCY1
+        STA FXWANT
+        LDA RMSR
+        STA SUREL1
+        LDA RMPW
+        STA PWHI1
+        LDA RMWVA       ; the gate off a moment: a fresh attack
+        STA VCREG1
+        LDA #1
+        STA FXSND
+FXSND1: LDA FXSND
+        BEQ FXRTS
+        LDA RMWVA
+        JMP RMUPD
+FXEND:  LDA #0
+        STA FXACT
+        LDA FXSAVB
+        STA BORDER
+        LDA FXSAVG
+        STA BGCOL0
+        LDA FXSND
+        BEQ FXRTS
+        LDA #0
+        STA FXSND
+        LDA RMW         ; the gate off: the release's tail
+        STA VCREG1
+FXRTS:  RTS
+
+; One update of the rumble, its waveform in A.
+RMUPD:  STA RMW
+        LDX FXSTEP
+        LDA FXSWP,X     ; the course: a signed step an update
+        BPL RMPOS
+        DEC RMF+1
+RMPOS:  CLC
+        ADC RMF
+        STA RMF
+        BCC RMNC
+        INC RMF+1
+RMNC:   JSR RRND        ; plus a random part
+        AND FXRML,X
+        CLC
+        ADC RMF
+        STA FRELO1
+        JSR RRND
+        AND FXRMH,X
+        ADC RMF+1
+        STA FREHI1
+        JSR RRND        ; the pulse's width wavers
+        STA PWLO1
+        LDA RMW
+        ORA #$01
+        STA VCREG1
+        RTS
+
+RRND:   LDA RSEED
+        ASL A
+        BCC RRNX
+        EOR #$1D
+RRNX:   STA RSEED
+        RTS
+
+; The steps, as 3.0's: EGA dark gray (8), light gray (7), white (15),
+; light gray, dark gray, for 17, 33, 40, 40 and 40 of its timer's ticks
+; (291 a second), here in 1/300 second. Voice 1's frequency (17 to the Hz
+; on PAL, 16.4 on NTSC): from 40 Hz rising, from 40 Hz plus 0-105 Hz at
+; random, from 40 Hz rising, 40 Hz, from 60 Hz falling; each with a
+; little randomness. A rise of 25 an update is 3.0's 1 Hz a note pair.
+FXCOL:  .byte DKGRAY, LTGRAY, WHITE, LTGRAY, DKGRAY
+FXTIM:  .byte 18, 34, 41, 41, 41
+FXF0L:  .byte <681, <681, <681, <681, <1022
+FXF0H:  .byte >681, >681, >681, >681, >1022
+FXSWP:  .byte 25, 0, 25, 0, 256-25
+FXRML:  .byte $3F, $FF, $3F, $3F, $3F
+FXRMH:  .byte $00, $06, $00, $00, $00
+
+; The note table at TUNES (tools/tunes.py): for entries 1-8 their first
+; notes, ends, waits, waveforms, attack/decay, sustain/release and ring
+; partners; then 8 bytes a note.
 NOTES   = TUNES+80
 
 ; ---------------------------------------------------------------- Tables

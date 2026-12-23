@@ -7,7 +7,7 @@ sounds 7/8 of its length), ML (all of it), MS (3/4), and MF/MB (the program
 waits for the tune, or goes on while it plays). SOUND F,D is a tone of F
 hertz for D clock ticks (18.2 a second).
 
-The table (tunes.bin, included by mathlib.s at TUNES):
+The table (copied by MATHLIB to TUNES, $8600):
   8 bytes   first note of entries 1-8 (note numbers count from 0)
   8 bytes   end of each entry (the number of the note after its last)
   8 bytes   1 if the program waits for the entry (MF), 0 if not (MB)
@@ -124,7 +124,7 @@ def ticks(seconds):
 
 
 def table():
-    """The bytes of tunes.bin, and a summary of each entry for the build."""
+    """The bytes of the note table, and a summary of each entry for the build."""
     entries = [parse(p) + (SPEAKER,) for p in TUNES]
     for n, (f, d) in enumerate(EFFECTS):
         voice = DING if n == 0 else SPEAKER

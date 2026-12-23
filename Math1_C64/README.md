@@ -12,7 +12,9 @@ Mathtests: first, [Version 2.01](../MATH201S)'s rocket and its smoke trail
 in place of Version 1's flashing block and red trail, the rocket in the
 colors of [Version 3.0](../MATH30S)'s EGA art and its smoke in cyan. The
 MATHTEST logo is now drawn with double-wide strokes, and the title reads
-"Version 1.1".
+"Version 1.1". Each starburst comes with 3.0's full-screen flash and its
+rumble. The starbursts are light red, the title's launch pad green and its
+TEST stacks cyan.
 
 ## How this port came about
 
@@ -146,6 +148,11 @@ pixels in the background and three colors), chosen by its color RAM. Text
 is hi-res white. Line art with more than one color in a cell is
 multicolor, set up so that every multicolor cell can show the IBM's
 green, red and white: pattern `01` is green, `10` white and `11` red.
+In Version 1.1 the starbursts take pattern `10` and turn it light red
+(`POKE 53283,10`, undone by each new screen): the title and the TEST
+ground have no multicolor art in white, and light red (10), like the
+grays, can't be a hi-res cell's color, since bit 3 of color RAM marks a
+cell multicolor.
 
 **Line art from the IBM's own commands.** `tools/art.py` holds each
 screen's `LINE` commands from `MATH.BAS` as steps, in the order the IBM drew
@@ -237,7 +244,18 @@ for them, so they stay single pixels there too (in cells of white text the
 dots are white). A starburst crossing them
 later makes those cells multicolor again, but by then the rocket has gone:
 its sprites are turned off as the starburst begins (the target's stay on in
-the game until the wipe).
+the game until the wipe). A hi-res cell a starburst crosses (smoke, text,
+the logo) becomes multicolor with its pixels in pattern `11` and its own
+color kept in color RAM, so it keeps its color, only in fat pixels.
+
+**The flash.** Version 3.0 flashed the whole screen at each explosion by
+changing the EGA palette's background: dark gray, light gray, white, light
+gray, dark gray, back to black, in a little over half a second. Here
+`SYS FX,S` does the same with the background and border registers
+(`$D021`, `$D020`), on the C64's dark gray (11), light gray (15) and white.
+The interrupt at line 251 steps through them, below the last text row, so a
+color never changes partway down the screen, and `SYS FX` returns at once:
+the starburst draws while the screen flashes.
 
 `SYS GF,L,BY` is one game frame: it waits for the frame tick 12/300 second
 after the last, then moves the target and the rocket and puffs its smoke. That is 25 game frames a second on
@@ -275,10 +293,20 @@ The sounds were then tuned by ear:
 - **The clicks** of the starbursts (`SOUND 0` on the IBM) are a light drum:
   filtered noise on voice 3 for the snap, and on voice 2 a low triangle
   falling in pitch each frame for the body.
+- **The rumble** under the flash (Version 1.1) follows 3.0's. Its PC
+  speaker played notes 1/291 second long, 40-140 Hz, each followed by an
+  inaudible 32767 Hz one: rising through the dark gray, at random through
+  the light gray, rising through the white, steady, then falling. Voice 1
+  follows the same course, but where a single SID note would hold still,
+  the interrupt changes it twice a frame (at the bottom and at the split):
+  a new frequency with a random part, a new pulse width, and a waveform
+  that can differ between the two updates. By default a narrow pulse
+  alternates with noise. A tune stops it, and it stops a tune.
 
 `SNDTEST` lists the click's nine settings (filter cutoff, noise pitch and
-decay, waveforms, resonance, the drum's pitch, decay and fall), with keys
-to change each and hear the result. The values it shows are the `POKE`s
+decay, waveforms, resonance, the drum's pitch, decay and fall) and the
+rumble's four (its two waveforms, pulse width, sustain and release), with
+keys to change each and hear the result. The values it shows are the `POKE`s
 below.
 
 ## Machine-language routines (MATHLIB)
@@ -307,6 +335,7 @@ variable faster than it reads a number.
 | `SYS 36900,N` | `SN` | Sound effect `N` (1-4), waited for |
 | `SYS 36903,N` | `PT` | Tune `N` (1-4): 1 and 4 waited for, 2 and 3 in the background. A key waiting stops it after the note |
 | `SYS 36906` | `CL` | Click |
+| `SYS 36909,S` | `FX` | Version 3.0's screen flash, with its rumble if `S` is 1; returns at once |
 
 After the jump table, BASIC can `PEEK` and `POKE`:
 
@@ -328,6 +357,10 @@ After the jump table, BASIC can `PEEK` and `POKE`:
 | 36925 | Click: the drum's fall each frame, high byte (2) |
 | 36926 | Added to the rocket's x: the title shakes it with 0 and 1 |
 | 36927 | The smoke trail's color, 0-7 (3, cyan) |
+| 36928 | Rumble: voice 1's waveform at each frame's update ($40 pulse) |
+| 36929 | Rumble: its waveform at the mid-frame update ($80 noise; 0 the same) |
+| 36930 | Rumble: pulse width, high nibble (2) |
+| 36931 | Rumble: sustain and release ($F8: its tail after the flash) |
 
 ## Memory map
 
@@ -338,13 +371,14 @@ The video chip uses bank 2, `$8000-$BFFF`.
 | `$0801-$7FFF` | `MATHTEST` (about 11.5 KB) with its variables and strings, kept below `$8000` (`POKE 55,0: POKE 56,128: CLR`) |
 | `$8000-$83FF` | Screen and sprite pointers |
 | `$8400-$85FF` | Sprite images |
+| `$8600-$87FF` | The note table. The interrupt plays it, so it can't be under the BASIC ROM |
 | `$8800-$8FFF` | Character set B, for the top strip |
-| `$9000-$9ED4` | `MATHLIB`'s code and note table. The interrupt plays the table, so it's here rather than under the BASIC ROM |
+| `$9000-$9EF6` | `MATHLIB`'s code |
 | `$A000-$A7FF` | Character set A, in the RAM under the BASIC ROM, which the video chip sees and the CPU never reads back |
-| `$A800-$AF86` | `MATHLIB`'s data under the BASIC ROM: the sprite images (`$A800`) and the line-art steps (`$AA00`), read with the ROM switched out |
+| `$A800-$B1B3` | `MATHLIB`'s data under the BASIC ROM, read with the ROM switched out: the sprite images and note table (`$A800`, copied to `$8400-$87FF` at set-up) and the line-art steps (`$AC00`) |
 | `$C000-$C167` | The strip's characters while `SYS SB` makes them |
 
-`MATHLIB` is one file, `$9000-$AF86`. The game loads it from its first
+`MATHLIB` is one file, `$9000-$B1B3`. The game loads it from its first
 lines with `LOAD "MATHLIB",8,1`: a `LOAD` from a running program starts it
 again from the top with its variables kept, and `LD` says it's done. The
 string area must drop below `$8000` before any string is made, since
@@ -374,6 +408,7 @@ The test programs on the disk:
   passed, goal, demonstration and quit screens; 9 tests the split.
 - `SNDTEST`: keys 1-4 play the tunes, 5-8 the effects, C clicks. Q/A, W/S,
   E/D, R, T/G, V, Y/H, U/J and I/K change the click's settings and F filters
-  the drum or not.
+  the drum or not. X flashes the screen with its rumble; Z, B, O/L and N/M
+  change the rumble's settings.
 
 <- quits each of them.
