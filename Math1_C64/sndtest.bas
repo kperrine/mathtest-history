@@ -9,17 +9,17 @@
 18 REM WAVEFORMS, B'S 0 MEANING THE SAME AS Z'S), AND EACH CHANGE FLASHES.
 19 REM P TURNS TO PAGE 2: THE LAUNCH'S SETTINGS (36934-36938), AND L FLIES A
 20 REM TEST LAUNCH (SYS 36885 AND 36888, ITS SMOKE OVER THE MENU), AS DOES
-21 REM EACH CHANGE THERE.
+21 REM EACH CHANGE THERE; AND TUNE 1'S (36939-36940), EACH CHANGE PLAYING IT.
 25 IF LD = 0 THEN LD = 1: LOAD "MATHLIB",8,1
 30 POKE 55,0: POKE 56,128: CLR
 40 SYS 36864: PS = 36870: FI = 36873:CB = 36917:PG = 1
-50 DIM KY$(17),SP(17),MX(17),N$(17),AD(17),RW(17),M$(5)
-60 FOR I = 0 TO 17: READ KY$(I),SP(I),MX(I),N$(I):AD(I) = CB + I:RW(I) = 10 + I
+50 DIM KY$(19),SP(19),MX(19),N$(19),AD(19),RW(19),M$(5)
+60 FOR I = 0 TO 19: READ KY$(I),SP(I),MX(I),N$(I):AD(I) = CB + I:RW(I) = 10 + I
 70 IF I > 8 THEN AD(I) = CB + I + 2:RW(I) = 12 + I
-75 IF I > 12 THEN AD(I) = CB + I + 4:RW(I) = I - 3
+75 IF I > 12 THEN AD(I) = CB + I + 4:RW(I) = I - 3 - 2 * (I > 17)
 80 NEXT I: FOR I = 1 TO 5: READ M$(I): NEXT I
 100 REM MENU: PAGE PG, ITS ITEMS I0 TO I1
-105 I0 = 0:I1 = 12: IF PG = 2 THEN I0 = 13:I1 = 17
+105 I0 = 0:I1 = 12: IF PG = 2 THEN I0 = 13:I1 = 19
 110 SYS FI,0,0,319,199,0
 120 SYS PS,1,9,"Mathtest C64 sound test"
 130 FOR I = 1 TO 5: SYS PS,2 + I,2,M$(I): NEXT I
@@ -27,9 +27,9 @@
 140 SYS PS,9,2,"The click (keys, POKE, value):"
 150 SYS PS,19,2,"F: voice 2 through the filter or not"
 160 SYS PS,20,2,"The rumble (keys, POKE, value):": GOTO 200
-170 SYS PS,9,2,"The launch (keys, POKE, value):"
-180 SYS PS,16,2,"L: a test launch (its smoke shows)"
-190 SYS PS,17,2,"P: back to page 1"
+170 SYS PS,9,2,"The launch (keys, POKE, value):": SYS PS,16,2,"Tune 1 by way of 3.0:"
+180 SYS PS,21,2,"L: a test launch (its smoke shows)"
+190 SYS PS,22,2,"P: back to page 1"
 200 FOR I = I0 TO I1: GOSUB 600: NEXT I
 210 GET K$: IF K$ = "" THEN 210
 220 IF K$ = CHR$(95) THEN SYS 36867: END
@@ -45,7 +45,8 @@
 300 V = PEEK(AD(I)): IF SP(I) THEN V = V + D * SP(I): IF V < 0 OR V > MX(I) THEN 210
 310 IF SP(I) = 0 THEN V = V * 2 - 16 * (V = 0): IF V > 128 THEN V = 16 + 16 * (I = 5 OR I = 10)
 320 POKE AD(I),V
-330 GOSUB 600: IF I > 12 THEN 700
+330 GOSUB 600: IF I > 17 THEN SYS 36903,1: GOTO 210
+332 IF I > 12 THEN 700
 335 IF I > 8 THEN SYS 36909,1: GOTO 210
 340 SYS 36906: GOTO 210
 400 K = VAL(K$): IF K < 1 OR K > 8 THEN 210
@@ -64,7 +65,7 @@
 920 DATA IK,1,255,"drum fall ",Z,0,0,"rumble wv ",B,0,0,"mid wave  ",OL,1,15,"pulse wdth"
 925 DATA NM,1,255,"sus, rel  "
 927 DATA QA,4,255,"noise freq",WS,4,255,"cutoff    ",ED,16,240,"resonance ",RF,1,255,"atk, decay"
-928 DATA TG,1,60,"fade step "
+928 DATA TG,1,60,"fade step ",YH,1,1,"3.0 trill ",UJ,1,15,"release   "
 930 DATA "1 Tune 1, new game    5 Ding: correct","2 Tune 2, a hit       6 SOUND 37,14"
 940 DATA "3 Tune 3, a hit       7 SOUND 37,4","4 Tune 4, the goal    8 SOUND 37,8"
 950 DATA "C Click  X Flash  P Page 2  <- quits"

@@ -30,9 +30,10 @@
 ;                       title) and its top starting at IBM y Y0, and the TEST
 ;                       target (5-6), and clear the rocket's smoke trail; M
 ;                       is the enable mask for $D015 (127 game, 31 title, 0
-;                       none). With S = 1, the rocket roars once it leaves
-;                       Y0: noise on voice 3 through the low-pass filter,
-;                       duller and quieter the higher it is (36934-36938)
+;                       none). With S, the rocket roars once it leaves Y0:
+;                       noise on voice 3 through the low-pass filter, duller
+;                       and quieter the higher it is (36934-36938); S = 1 at
+;                       full volume, 2 at half, 3 at a quarter
 ;   SYS 36888,L,BY      Game frame: wait for the next frame tick (location
 ;                       36916), then put the target at IBM x L and the
 ;                       rocket's top at IBM y BY, and puff smoke below it for
@@ -50,7 +51,8 @@
 ;   SYS 36903,N         Tune N (1-4, the IBM's PLAY strings): tunes 1 and 4
 ;                       (MF) are waited for, 2 and 3 (MB) play on while the
 ;                       program goes on. A key that's waiting stops a tune
-;                       after the note playing, and is left for GET
+;                       after the note playing, and is left for GET. Tune 1
+;                       is Mathtest 3.0's version while 36939 is 1 (Trill)
 ;   SYS 36906           Click (the IBM's SOUND 0,...): a light thump, a drum's:
 ;                       noise on voice 3 through the low-pass filter, and a
 ;                       low tone on voice 2 falling in pitch (36917-36925)
@@ -63,7 +65,7 @@
 ;                       2.01's ex) in sprites 0-1, its left edge at IBM x X
 ;                       (0-228) and its top at y Y, flickering on and off a
 ;                       frame at a time, a pixel or two off each time, for
-;                       36932 frames; then every sprite goes off. With W
+;                       36932 frames; then it goes off. With W
 ;                       (1-199), the smoke trail is wiped from IBM y W (its
 ;                       lowest line) up to the split, then above it at once.
 ;                       Returns at once: the interrupt runs it
@@ -105,6 +107,11 @@
 ;                  each step down in volume)
 ;   36938 ($904A)  launch: pixels climbed for each step down in volume,
 ;                  from 15 (0: none)
+;   36939 ($904B)  tune 1: 1 plays Mathtest 3.0's "Prepare for the TEST!",
+;                  its two notes taking turns a frame each on voices 1 and
+;                  2; 0 plays Version 1's PLAY tune
+;   36940 ($904C)  tune 1 by way of 3.0: the release of each note (0-15),
+;                  sounding under the next: 0 chops as the PC speaker did
 ;
 ; Waits count frames: 6/300 second on PAL (50 a second), 5/300 on NTSC
 ; (60 a second), so a wait is exact to a frame on either.
@@ -122,6 +129,11 @@ SPRDAT  = $A800         ; sprite images and the note table (tools/build.py),
 ARTDAT  = $AC00         ; art steps, in RAM under BASIC ROM
 SPRITES = $8400         ; sprite images in bank 2: pointers 16-22
 TUNES   = $8640         ; the note table (tools/tunes.py), copied with them
+TRDAT   = $87A0         ; tune 1's trill (tools/tunes.py), the same way
+TRCNT   = TRDAT         ;   its segments,
+TRUN    = TRDAT+1       ;   each one's pairs,
+TRFRQ   = TRDAT+16      ;   each one's frequencies: bass, treble; PAL, NTSC
+TRUNIT  = 66            ; a pair, 8 of 3.0's notes: 66/300 second
 HICODE  = $C400         ; the flash, explosion and wipe code: 3 pages, kept
 HIDAT   = $B200         ;   at HIDAT under BASIC ROM, copied up at set-up
 EXPTR   = SPRIMG + 7    ; the explosion's two images: pointers 23-24
@@ -276,6 +288,8 @@ LNCUT:  .byte $50       ; 36935: its cutoff at liftoff
 LNRES:  .byte $40       ; 36936: resonance
 LNAD:   .byte $58       ; 36937: attack 56 ms, decay 300 ms
 LNFADE: .byte 10        ; 36938: pixels a volume step
+TRMODE: .byte 1         ; 36939: tune 1 as 3.0's trill
+TRREL:  .byte 2         ; 36940: its release, 48 ms
 
 ; Work space
 ROW:    .byte 0
@@ -353,10 +367,14 @@ RMF:    .byte 0, 0          ; the rumble's frequency before its randomness
 RMW:    .byte 0             ; the waveform of this update
 RSEED:  .byte $A5           ; the interrupt's own random numbers
 EXLEFT: .byte 0             ; frames left in the explosion, 0 when none
-LNEN:   .byte 0             ; 1: the rocket roars when it climbs
+LNEN:   .byte 0             ; the rocket roars when it climbs: 1 full, 2 half
 LNON:   .byte 0             ; 1 while it roars
 LNY0:   .byte 0             ; its top on the pad, IBM y
 LNH:    .byte 0             ; pixels climbed
+TRON:   .byte 0             ; 1 while the trill plays
+TRSEG:  .byte 0             ; its segment
+TRPH:   .byte 0             ; 1 when the bass sounded last
+TRLEFT: .byte 0, 0          ; time left in the segment, 1/300 s
 EXX:    .byte 0             ; its left edge and top, IBM x and y
 EXY:    .byte 0
 
@@ -406,6 +424,7 @@ INIT:   LDA #$80        ; SHIFT + C= would rewrite $D018: lock it
         STA WPON
         STA LNON
         STA LNEN
+        STA TRON
         ; SID: voice 1 a 50% pulse, as the PC speaker's square wave, full
         ; sustain and the fastest attack and release (each entry sets its
         ; own); voices 3 and 2 the click, through the low-pass filter.
@@ -585,6 +604,7 @@ IRQBOT: LDA TOPCS       ; rows 0-8 of the next frame
         STA RASTER
         INC FRAMES
         JSR PLAYER
+        JSR TRSTEP
         JSR FXFRM
         JSR EXSTEP
         JSR WPSTEP
@@ -1092,12 +1112,14 @@ FRDONE: JMP LNUPD       ; and the roar
 ; climbed and the sustain level 1 for each LNFADE: lowering the sustain
 ; while the gate is on fades to it at the decay rate.
 LNUPD:  LDA LNEN
-        BEQ LNRTS
+        BEQ LNNO
         LDA LNY0
         SEC
         SBC BYV
-        BEQ LNRTS       ; still on the pad
-        BCC LNRTS
+        BEQ LNNO        ; still on the pad
+        BCS LNUP
+LNNO:   RTS
+LNUP:
         STA LNH
         LDA LNON
         BNE LNGO
@@ -1140,7 +1162,14 @@ LNDIV:  SEC
         BCC LNSUS
         DEX
         BNE LNDIV
-LNSUS:  TXA
+LNSUS:  LDY LNEN        ; halved for each step of LNEN past 1
+LNSH:   DEY
+        BEQ LNSET
+        TXA
+        LSR A
+        TAX
+        BPL LNSH        ; always
+LNSET:  TXA
         ASL A
         ASL A
         ASL A
@@ -1942,9 +1971,16 @@ PLAYE:  SEC
         LDA #0          ; voice 1 is the tune's: a rumble stops, and its
         STA FXSND       ; pulse is square again
         STA FXWANT
+        STA TRON
         STA PWLO1
         LDA #$08
         STA PWHI1
+        TXA
+        BNE PLNTR
+        LDA TRMODE      ; tune 1, by way of 3.0
+        BEQ PLNTR
+        JMP TRPLAY
+PLNTR:
         LDA PCTRL       ; gate off first, so the first note starts afresh
         JSR SETCTL
         LDA TUNES+24,X  ; the entry's waveform, envelope and ring partner,
@@ -2023,6 +2059,110 @@ CLICK:  LDA CLKWV       ; gate off, then the settings, then on: afresh
         STA VCREG2
 CLONE:  LDA #2          ; gate off at the second frame tick
         STA CLICKT
+        RTS
+
+; ---------------------------------------------------------------- Trill
+
+; Tune 1 as Mathtest 3.0's "Prepare for the TEST!": two notes taking turns,
+; as 3.0 faked a chord on the PC speaker, here a frame each, the bass on
+; voice 1 and the treble on voice 2. Each is struck for its frame and
+; released through the other's, at TRREL: so the chop of the speaker, but
+; softened, each note's tail under the next. Waited for; a key stops it.
+TRPLAY: LDA PCTRL       ; (from PLAYE: X is 0, interrupts off)
+        STA VCREG1
+        LDA #$40
+        STA VCREG2
+        LDA #0
+        STA PLAYNG
+        STA KLEFT
+        STA C2SWP
+        STA TRSEG
+        STA TRPH
+        STA ATDCY1      ; struck at once, full while held
+        STA ATDCY2
+        LDA TRREL
+        AND #$0F
+        ORA #$F0
+        STA SUREL1
+        STA SUREL2
+        JSR TRLOAD
+        LDA #1
+        STA TRON
+        CLI
+TRWAIT: LDA TRON
+        BNE TRWAIT
+        RTS
+
+; TRLEFT: segment TRSEG's time.
+TRLOAD: LDX TRSEG
+        LDY TRUN,X
+        LDA #0
+        STA TRLEFT
+        STA TRLEFT+1
+TRLLP:  CLC
+        LDA TRLEFT
+        ADC #TRUNIT
+        STA TRLEFT
+        BCC TRLNC
+        INC TRLEFT+1
+TRLNC:  DEY
+        BNE TRLLP
+        RTS
+
+; Once a frame, from the interrupt: the other note.
+TRSTEP: LDA TRON
+        BEQ TRRTS
+        LDA NDX
+        BNE TRSTOP      ; a key: it stops (the key is left for GET)
+        SEC
+        LDA TRLEFT
+        SBC FRAMET
+        STA TRLEFT
+        LDA TRLEFT+1
+        SBC #0
+        STA TRLEFT+1
+        BMI TRNEXT
+        ORA TRLEFT
+        BNE TRNOTE
+TRNEXT: INC TRSEG
+        LDA TRSEG
+        CMP TRCNT
+        BCS TRSTOP
+        JSR TRLOAD
+TRNOTE: LDA TRSEG
+        ASL A
+        ASL A
+        ASL A
+        CLC
+        ADC FOFF
+        TAY
+        LDA TRPH
+        EOR #1
+        STA TRPH
+        BEQ TRHIGH
+        LDA TRFRQ,Y     ; the bass, voice 1; the treble released
+        STA FRELO1
+        LDA TRFRQ+1,Y
+        STA FREHI1
+        LDA #$41
+        STA VCREG1
+        LDA #$40
+        STA VCREG2
+TRRTS:  RTS
+TRHIGH: LDA TRFRQ+4,Y   ; the treble, voice 2; the bass released
+        STA FRELO2
+        LDA TRFRQ+5,Y
+        STA FREHI2
+        LDA #$41
+        STA VCREG2
+        LDA #$40
+        STA VCREG1
+        RTS
+TRSTOP: LDA #$40
+        STA VCREG1
+        STA VCREG2
+        LDA #0
+        STA TRON
         RTS
 
 ; The note table at TUNES (tools/tunes.py): for entries 1-8 their first
@@ -2111,8 +2251,9 @@ FLRTS:  RTS
 
 ; Once a frame, from the interrupt at the bottom: the explosion shows on
 ; odd frames left, somewhere within 2 pixels across and 0-3 down of X, Y
-; (3.0 flashed copies of it as far off), and hides on even ones; at 0
-; every sprite goes off, the target with it, as 3.0 erased them both.
+; (3.0 flashed copies of it as far off), and hides on even ones; at 0 it
+; goes off. The target stays through the starburst (by request; 3.0 erased
+; it), until the program turns the sprites off.
 EXSTEP: LDA EXLEFT
         BEQ EXRTS
         DEC EXLEFT
@@ -2145,7 +2286,8 @@ EXHIDE: LDA SPENA
         AND #$FC
         STA SPENA
         RTS
-EXEND:  LDA #0
+EXEND:  LDA SPENA       ; its sprites off; the target stays
+        AND #$FC
         STA SPENA
         RTS
 

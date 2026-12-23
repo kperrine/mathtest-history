@@ -64,6 +64,16 @@ SPEAKER = (0x40, 0x0C, 0xA0, 0, 0, 0x0D, 0.15)
 DING_HZ = 3848
 DING = (0x14, 0x09, 0x09, 0x3B, 0x10, 0x09, 0)
 
+# Tune 1 by way of Mathtest 3.0 (Version 1.1, an experiment by request):
+# 3.0's "Prepare for the TEST!" (databank1) faked a chord on the PC speaker
+# by swapping two notes every 1/291 * 8 second, a pair 4 times over, 15
+# pairs. Repeated pairs run on alike, so they're merged: (bass Hz, treble
+# Hz, pairs, each 8 notes or 66/300 second). MATHLIB plays them on two
+# voices in turn, a frame each, so each note's release sounds under the
+# next.
+TRILL = [(130, 261, 2), (130, 293, 1), (116, 311, 2), (116, 261, 2),
+         (103, 369, 4), (98, 392, 4)]
+
 PAL_CLOCK = 985248
 NTSC_CLOCK = 1022727
 SEMITONE = {"c": -9, "d": -7, "e": -5, "f": -4, "g": -2, "a": 0, "b": 2}
@@ -148,6 +158,21 @@ def table():
         header += [v[i] for v in voices]
     header += [ticks(v[6]) for v in voices]
     return bytes(header) + bytes(body), summary
+
+
+def trill():
+    """The bytes of the trill table (mathlib.s TRDAT): the number of
+    segments, each one's length in pairs, then from byte 16 each one's bass
+    and treble frequencies, PAL then NTSC."""
+    if len(TRILL) > 15:
+        raise ValueError("over 15 trill segments")
+    out = bytearray([len(TRILL)] + [n for _, _, n in TRILL]).ljust(16, b"\0")
+    for low, high, _ in TRILL:
+        for hertz in (low, high):
+            for clock in (PAL_CLOCK, NTSC_CLOCK):
+                out += sid(hertz, clock).to_bytes(2, "little")
+    # stored A PAL, A NTSC, B PAL, B NTSC
+    return bytes(out)
 
 
 if __name__ == "__main__":

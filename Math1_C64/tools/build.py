@@ -38,6 +38,7 @@ CHARSET_A = 0xA000      # charset A, in RAM under BASIC ROM
 SPRITE_DATA = 0xA800    # sprite images and the note table (mathlib.s SPRDAT),
                         # 1 KB copied to $8400-$87FF
 TUNE_TABLE = 0x8640     # the note table there, after 9 sprites (mathlib.s TUNES)
+TRILL_TABLE = 0x87A0    # then tune 1's trill (mathlib.s TRDAT), to $87FF
 ART_DATA = 0xAC00       # art steps (mathlib.s ARTDAT), under BASIC ROM
 HI_DATA = 0xB200        # the code run at $C400, kept here (mathlib.s HIDAT)
 HI_CODE = 0xC400        # where set-up copies it (mathlib.s HICODE), 3 pages
@@ -176,9 +177,10 @@ def build_library():
     if origin + len(code) > CHARSET_A:
         raise SystemExit(f"mathlib.s runs into charset A at ${CHARSET_A:04X}")
     if (symbols["ARTDAT"], symbols["SPRDAT"], symbols["TRAIL"], symbols["SOLID"],
-            symbols["TUNES"]) != (ART_DATA, SPRITE_DATA, TRAIL, art.SOLID, TUNE_TABLE):
+            symbols["TUNES"], symbols["TRDAT"]) != (ART_DATA, SPRITE_DATA, TRAIL, art.SOLID,
+                                                     TUNE_TABLE, TRILL_TABLE):
         raise SystemExit("mathlib.s and the build disagree on ARTDAT, SPRDAT, TRAIL, "
-                         "SOLID or TUNES")
+                         "SOLID, TUNES or TRDAT")
     font = convert_font(CGA_FONT)
     charset, screens, steps, codes_used = art.build(font)
     if codes_used > TRAIL:
@@ -188,7 +190,13 @@ def build_library():
     sprites = sprite_images(font, rocket, ex)
     if len(sprites) != TUNE_TABLE - 0x8400:  # images from $8400, then the table
         raise SystemExit("the sprite images don't end where the note table starts")
-    sprites = (sprites + notes).ljust(1024, b"\0")
+    if TUNE_TABLE + len(notes) > TRILL_TABLE:
+        raise SystemExit("the note table runs into the trill table")
+    trill = tunes.trill()
+    if TRILL_TABLE + len(trill) > 0x8800:
+        raise SystemExit("the trill table runs past $87FF")
+    sprites = (sprites + notes).ljust(TRILL_TABLE - 0x8400, b"\0") + trill
+    sprites = sprites.ljust(1024, b"\0")
     if len(sprites) > 1024:
         raise SystemExit("the sprite images and note table are over 1 KB")
     if SPRITE_DATA + len(sprites) > ART_DATA:

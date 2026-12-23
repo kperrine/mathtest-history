@@ -15,9 +15,10 @@ MATHTEST logo is now drawn with double-wide strokes, and the title reads
 "Version 1.1". Each starburst comes with 3.0's full-screen flash and its
 rumble, and its jagged explosion flickers where the TEST (or, on the
 title, the rocket) was, and the smoke trail is wiped away as on 3.0. The
-rocket roars as it climbs, the sound dulling and fading with height. The
-starbursts are light red, the title's launch pad green and its TEST stacks
-cyan.
+rocket roars as it climbs, the sound dulling and fading with height. "Be
+prepared for the TEST" plays 3.0's music for it, two notes taking turns as
+3.0 faked a chord on the PC speaker. The starbursts are light red, the
+title's launch pad green and its TEST stacks cyan.
 
 ## How this port came about
 
@@ -267,8 +268,9 @@ flashed copies of it 0-2 pixels across and 1-4 down, ten times in about
 built from 2.01's data like the rocket (only its leftmost column, a single
 pixel, is dropped), on sprites 0 and 1, free once the rocket is hidden.
 `SYS FX,S,X,Y` adds it: the interrupt shows it on alternate frames, each
-time a pixel or two off, for 12 frames (`POKE 36932`), then turns every
-sprite off, so the TEST goes with it. On the title it flickers where the
+time a pixel or two off, for 12 frames (`POKE 36932`), then turns its
+sprites off. The TEST stays on through the starburst (3.0 erased it), and
+goes with the wipe of the screen after. On the title it flickers where the
 rocket was, before the starburst at the nose.
 
 **The wipe.** As the TEST explodes, 3.0 blanked the smoke trail from the
@@ -338,15 +340,27 @@ The sounds were then tuned by ear:
   smoothly. Recorded from VICE with a step of 12 (tuned to 10 by ear
   since), a game launch fell about 15 dB and from about 2.5 kHz to 0.5 kHz
   in its 1.1 seconds.
-  It plays on the title, in the demo, and in the game when sound is on,
-  and stops at the explosion, at a tune or effect (a miss), or at a new
-  screen.
+  It plays on the title at half volume (each sustain level halved, `S` =
+  2 to `SYS GS`), in the demo, and in the game when sound is on, and stops
+  at the explosion, at a tune or effect (a miss), or at a new screen.
+- **"Be prepared for the TEST"** (tune 1) is, as an experiment, 3.0's
+  "Prepare for the TEST!" music instead of Version 1's four notes. 3.0
+  faked a chord on the PC speaker by swapping two notes every 27 ms: a
+  bass and a treble (C3 and C4, C3 and D4, B-flat2 and E-flat4, B-flat2
+  and C4, A-flat2 and F-sharp4, G2 and G4), each pair for 0.22 to 0.88
+  second, 3.3 seconds in all. Here the two notes take turns a frame each
+  (20 ms on PAL, 17 on NTSC), the bass on voice 1 and the treble on voice
+  2: each is struck for its frame and released through the other's, so it
+  keeps the speaker's chop but softer, each note's tail sounding under the
+  next. The release (`POKE 36940`, 2: 48 ms) sets how much: 0 chops as
+  the speaker did, higher blurs toward a held chord. `POKE 36939,0` brings
+  back Version 1's tune.
 
 `SNDTEST` lists the click's nine settings (filter cutoff, noise pitch and
 decay, waveforms, resonance, the drum's pitch, decay and fall) and the
 rumble's four (its two waveforms, pulse width, sustain and release), with
 keys to change each and hear the result; its second page has the roar's
-five, with a test launch. The values it shows are the `POKE`s
+five, with a test launch, and tune 1's two. The values it shows are the `POKE`s
 below.
 
 ## Machine-language routines (MATHLIB)
@@ -367,7 +381,7 @@ variable faster than it reads a number.
 | `SYS 36876,N` | `AR` | Draw line-art step `N` (the build lists them) |
 | `SYS 36879,T` | `WT` | Wait `T` hundredths of a second, or until a key is waiting (it's left to read) |
 | `SYS 36882` | `WO` | Go on with the last wait for the time it had left |
-| `SYS 36885,X,Y0,M[,S]` | `GS` | Set up the rocket (sprites 0-4) with its left edge at IBM x `X` (154 in the game, 146 on the title) and its top starting at y `Y0`, and the target (5-6); clear the smoke trail. `M` is the sprite enable mask (127 game, 31 title). With `S` = 1 the rocket roars once it leaves `Y0` |
+| `SYS 36885,X,Y0,M[,S]` | `GS` | Set up the rocket (sprites 0-4) with its left edge at IBM x `X` (154 in the game, 146 on the title) and its top starting at y `Y0`, and the target (5-6); clear the smoke trail. `M` is the sprite enable mask (127 game, 31 title). With `S` the rocket roars once it leaves `Y0`: 1 at full volume, 2 at half |
 | `SYS 36888,L,BY` | `GF` | A game frame: the target to x `L`, the rocket's top to y `BY`, smoke puffed for each 3 pixels it has climbed |
 | `SYS 36891` | `SB` | Split on: rows 0-8 become the top strip |
 | `SYS 36894` | `SL` | Split off |
@@ -375,7 +389,7 @@ variable faster than it reads a number.
 | `SYS 36900,N` | `SN` | Sound effect `N` (1-4), waited for |
 | `SYS 36903,N` | `PT` | Tune `N` (1-4): 1 and 4 waited for, 2 and 3 in the background. A key waiting stops it after the note |
 | `SYS 36906` | `CL` | Click |
-| `SYS 36909,S[,X,Y[,W]]` | `FX` | Version 3.0's screen flash, with its rumble if `S` is 1; with `X`, `Y`, its explosion there (then every sprite off); with `W`, the smoke trail wiped from y `W` up. Returns at once |
+| `SYS 36909,S[,X,Y[,W]]` | `FX` | Version 3.0's screen flash, with its rumble if `S` is 1; with `X`, `Y`, its explosion there; with `W`, the smoke trail wiped from y `W` up. Returns at once |
 
 After the jump table, BASIC can `PEEK` and `POKE`:
 
@@ -408,6 +422,8 @@ After the jump table, BASIC can `PEEK` and `POKE`:
 | 36936 | Launch: resonance, high nibble ($40) |
 | 36937 | Launch: attack and decay ($58: 56 ms, 300 ms; the decay smooths the fade) |
 | 36938 | Launch: pixels climbed for each step down in volume (10; 0, none) |
+| 36939 | Tune 1: 1 plays 3.0's "Prepare for the TEST!" music, 0 Version 1's tune |
+| 36940 | Tune 1 by way of 3.0: each note's release (2), sounding under the next |
 
 ## Memory map
 
@@ -418,15 +434,15 @@ The video chip uses bank 2, `$8000-$BFFF`.
 | `$0801-$7FFF` | `MATHTEST` (about 11.5 KB) with its variables and strings, kept below `$8000` (`POKE 55,0: POKE 56,128: CLR`) |
 | `$8000-$83FF` | Screen and sprite pointers |
 | `$8400-$863F` | Sprite images: the rocket (5), the target (2), the explosion (2) |
-| `$8640-$878F` | The note table. The interrupt plays it, so it can't be under the BASIC ROM |
+| `$8640-$87DF` | The note table, then tune 1's trill (`$87A0`). The interrupt plays them, so they can't be under the BASIC ROM |
 | `$8800-$8FFF` | Character set B, for the top strip |
-| `$9000-$9EA4` | `MATHLIB`'s code |
+| `$9000-$9FAA` | `MATHLIB`'s code |
 | `$A000-$A7FF` | Character set A, in the RAM under the BASIC ROM, which the video chip sees and the CPU never reads back |
-| `$A800-$B4C5` | `MATHLIB`'s data under the BASIC ROM, read with the ROM switched out: the sprite images and note table (`$A800`, copied to `$8400-$87FF` at set-up), the line-art steps (`$AC00`) and the code for `$C400` (`$B200`) |
+| `$A800-$B4C8` | `MATHLIB`'s data under the BASIC ROM, read with the ROM switched out: the sprite images and note table (`$A800`, copied to `$8400-$87FF` at set-up), the line-art steps (`$AC00`) and the code for `$C400` (`$B200`) |
 | `$C000-$C167` | The strip's characters while `SYS SB` makes them |
-| `$C400-$C6C5` | `MATHLIB`'s flash, explosion and wipe, copied here at set-up when `$9000-$9FFF` filled up. The interrupt runs them, so they can't be under the BASIC ROM |
+| `$C400-$C6C8` | `MATHLIB`'s flash, explosion and wipe, copied here at set-up when `$9000-$9FFF` filled up. The interrupt runs them, so they can't be under the BASIC ROM |
 
-`MATHLIB` is one file, `$9000-$B4C5`. The game loads it from its first
+`MATHLIB` is one file, `$9000-$B4C8`. The game loads it from its first
 lines with `LOAD "MATHLIB",8,1`: a `LOAD` from a running program starts it
 again from the top with its variables kept, and `LD` says it's done. The
 string area must drop below `$8000` before any string is made, since
@@ -458,6 +474,8 @@ The test programs on the disk:
   E/D, R, T/G, V, Y/H, U/J and I/K change the click's settings and F filters
   the drum or not. X flashes the screen with its rumble; Z, B, O/L and N/M
   change the rumble's settings. P turns to page 2, the launch's roar: Q/A,
-  W/S, E/D, R/F and T/G change its settings and L flies a test launch.
+  W/S, E/D, R/F and T/G change its settings and L flies a test launch; Y/H
+  and U/J set tune 1's (3.0's or Version 1's, and the release), each change
+  playing it.
 
 <- quits each of them.
