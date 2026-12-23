@@ -60,10 +60,10 @@
 ;                       2.01's ex) in sprites 0-1, its left edge at IBM x X
 ;                       (0-228) and its top at y Y, flickering on and off a
 ;                       frame at a time, a pixel or two off each time, for
-;                       36932 frames; then every sprite goes off. With W =
-;                       1, the smoke trail is wiped from the bottom up to
-;                       the split, then above it at once. Returns at once:
-;                       the interrupt runs it
+;                       36932 frames; then every sprite goes off. With W
+;                       (1-199), the smoke trail is wiped from IBM y W (its
+;                       lowest line) up to the split, then above it at once.
+;                       Returns at once: the interrupt runs it
 ;
 ; Locations BASIC may read or set:
 ;   36912 ($9030)  text color for SYS 36870 (C64 color RAM value)
@@ -113,7 +113,6 @@ SPRITES = $8400         ; sprite images in bank 2: pointers 16-22
 TUNES   = $8640         ; the note table (tools/tunes.py), copied with them
 HICODE  = $C400         ; the flash, explosion and wipe code: 3 pages, kept
 HIDAT   = $B200         ;   at HIDAT under BASIC ROM, copied up at set-up
-WPTOP   = 183           ; the wipe's first line: the trail's lowest, y 176-183
 EXPTR   = SPRIMG + 7    ; the explosion's two images: pointers 23-24
 CHARB   = $8800         ; charset B: the window, codes 0-231, then static
 CHARA   = $A000         ; charset A, under BASIC ROM
@@ -1997,10 +1996,10 @@ FLGO:   CLI
         JSR CHRGOT      ; W: the smoke trail wiped too
         CMP #$2C        ; ,
         BNE FLRTS
-        JSR ARGB
+        JSR ARGB        ; its first line, IBM y
         BEQ FLRTS
-        LDA #WPTOP
         STA WPY
+        LDA #1
         STA WPON
 FLRTS:  RTS
 
@@ -2156,7 +2155,7 @@ FXRMH:  .byte $00, $06, $00, $00, $00
 ; Once a frame, from the interrupt at the bottom: 3.0's wipe of the smoke
 ; trail as the TEST explodes (it blanked x 150-180 in bands, from the
 ; bottom up). Below the split the trail's own characters lose WPSPD pixel
-; lines a frame, from y WPTOP up; on reaching the split, the smoke above it
+; lines a frame, from y W up; on reaching the split, the smoke above it
 ; goes at once: each window cell in the trail's columns still hi-res in the
 ; smoke's color is blanked, and one a starburst has made multicolor loses
 ; its pattern-11 pairs (the smoke's; the starburst's are 10). PTR and CPTR
